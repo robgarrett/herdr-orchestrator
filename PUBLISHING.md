@@ -65,18 +65,20 @@ The public repository needs the **`herdr-layout`** topic. The guide says gallery
 discovery occurs within about an hour; actual listing is external and must be
 verified after publication.
 
-The recipe currently stays screenshot-free as requested. No screenshot was
-captured or substituted. Before a gallery submission, get permission to capture
-a privacy-reviewed preview (hide personal project/session names first), add the
-real PNG and recipe image link, then run:
+The user-supplied screenshot is included at `herdr/preview.png` and linked from
+the recipe, root README, and setup guide, following the original Coordinator
+recipe's inline-preview convention. It shows the main OpenCode agent and three
+idle staging viewers. Before publishing, review its visible project/session
+names, machine names, local path, and conversation text; inclusion in this local
+project is not permission to upload it. Then run:
 
 ```sh
 npm run release:check
 ```
 
-This is a **read-only gallery readiness check** and exits nonzero while the
-preview/link is missing. General source packaging still works and reports
-`galleryReady: false`; that is not a claim the layout is gallery-ready.
+This is a **read-only gallery readiness check** and exits nonzero if the
+preview/link is missing. `galleryReady: true` verifies the packaging prerequisites,
+not a privacy review, successful installation, or a public gallery listing.
 
 A gallery import normally copies **only layout/mod files**. `herdr/RECIPE.md`
 therefore directs the installing agent to offer `SETUP.md` from the same

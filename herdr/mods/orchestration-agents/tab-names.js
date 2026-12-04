@@ -22,3 +22,10 @@ export function title(tab, l) {
   const telling = live && live !== (l?.terminal ?? l?.address) && live !== prog && !path && !live.includes("@") && live.toLowerCase() !== l?.program?.key;
   return (tab.name === prog || !tab.named) && telling ? live : tab.name;
 }
+
+// Nested rows use the same displayed name as their tab when present. Hidden
+// helpers have no pane/tab, so prefer their live title over the core's run name.
+export function subAgentTitle(terminal, tabTitle) {
+  const fallback = terminal.name || terminal.template || terminal.program?.name || terminal.address;
+  return tabTitle || title({ name: fallback, named: false }, terminal);
+}

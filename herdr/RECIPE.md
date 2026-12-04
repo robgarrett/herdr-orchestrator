@@ -9,7 +9,15 @@ theme, and OpenCode keeps its standard program icon.
 This recipe describes the visual layout/mods in this project's `herdr/` folder.
 The full repository also includes a Node.js orchestrator, safe installer, and
 agent skill; see [the full setup guide](../SETUP.md). A gallery import does not
-automatically install that backend. There is no screenshot included yet.
+automatically install that backend.
+
+![Orchestration with three subagent viewers nested beneath the main OpenCode agent](preview.png)
+
+The screenshot shows Release Reviewer, Runtime Engineer, and Layout Designer as
+read-only viewers nested beneath their main agent, with matching tabs across
+the top. The three sessions are idle for screenshot staging; they are not
+actively developing the project. Each viewer stays open until **q** disconnects
+it, without interrupting or deleting the native session.
 
 ## What you see
 
@@ -117,6 +125,7 @@ automatically install that backend. There is no screenshot included yet.
 
 ```text
 herdr/
+  preview.png                  # Project screenshot for the recipe/gallery
   layouts/orchestration.json
   mods/
     orchestration-topbar/   # Search and sidebar toggle
@@ -225,7 +234,8 @@ in this project's source snapshot.
   asset paths. The topbar's search also names `orchestration-agents`.
 - The layout's existing preview points to the shipped
   `mods/sheet-tabs/preview.svg`, not a screenshot of this customization.
-  No project screenshot or screenshot link is supplied in this recipe.
+  The recipe/gallery screenshot is the separate `preview.png` shown above;
+  it does not replace the installed Settings thumbnail.
 - These personal copies do not automatically receive upstream or shipped-mod
   fixes. Compare changes before updating; never overwrite local edits blindly.
 - Install the layout and custom mod folders under the Herdr app home,
@@ -259,7 +269,7 @@ can cost money. Keep dependency/model
 credentials and task state local; they are not part of this visual package.
 
 For gallery publication, [PUBLISHING.md](../PUBLISHING.md) describes the public
-repository topic and still-missing, separately approved preview image.
+repository topic, included preview image, and pre-publication privacy review.
 
 ## Done when
 

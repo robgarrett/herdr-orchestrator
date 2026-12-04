@@ -5,6 +5,20 @@ orchestrator, and an agent skill. **Installing a gallery layout alone does not
 install the backend.** Offer the person either visual-only setup or the full
 workflow; ask before dependency installation or any configuration changes.
 
+## Preview
+
+![Orchestration layout showing a main OpenCode agent and three subagent viewers](herdr/preview.png)
+
+Like the original [Coordinator layout](https://github.com/petekp/coordinator/tree/f4557f16ffeea7bec5a3ae2f79dc2f1dc77696df/herdr),
+this layout nests helpers beneath their parent in the sidebar. This project adds
+an OpenCode-backed orchestrator and optional read-only viewers; it does not
+install the original project's Claude Code skill or inbox plugin.
+
+The screenshot's three viewers are idle staging sessions. Installing the layout
+does not create them or launch workers. The recipe/gallery image stays in the
+retained source at `herdr/preview.png`; the visual installer installs the layout
+and mods, not this documentation image.
+
 ## For an agent helping someone install
 
 1. Read this file, `herdr/RECIPE.md`, the installer, and the selected files.
@@ -170,6 +184,22 @@ use `worktree:false` for the first read-only summary, retrieve all result pages,
 and review the response. Default policy starts/sends automatically; optional
 `approvalMode:"manual"` instead asks separately for start/send/viewers. This is
 real provider work and may cost money. Viewers never recreate/resend the task.
+
+### Optional three-viewer screenshot
+
+After authorizing screenshot staging, ask the main agent to reuse existing idle
+staging tasks or submit three read-only tasks named **Release Reviewer**,
+**Runtime Engineer**, and **Layout Designer**, using `worktree:false`. Each should
+print a short ready message and finish its turn—no file changes, commands,
+delegation, or wait loops. Respect the configured worker limit; all three
+sessions need not execute at once.
+
+Verify the main agent's actual Herdr terminal, then open one viewer per task
+with that explicit parent/space. The viewers appear nested beneath the main
+agent and remain open while the workers are idle. Press **q** in each viewer
+when finished; that disconnects presentation only, preserving native sessions
+and history. Review project names, machine names, paths, and conversation text
+before sharing a screenshot.
 
 ## 8. Enable long-running coordination
 

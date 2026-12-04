@@ -7,6 +7,19 @@ The Herdr layout and custom mods are in [`herdr/`](herdr/RECIPE.md).
 The runtime does not edit installed layouts; the separate opt-in installer
 packages visual files, runtime configuration, and an operational skill together.
 
+![Herdr Orchestrator with three subagent viewers nested beneath the main agent](herdr/preview.png)
+
+The screenshot shows the Orchestration layout with **Release Reviewer**,
+**Runtime Engineer**, and **Layout Designer** viewers beneath the main OpenCode
+agent. These are idle screenshot-staging sessions, not three running development
+tasks. Each read-only viewer stays open until you press **q** to disconnect it;
+the native session and its history remain intact.
+
+The sidebar mods are adapted from
+[petekp/coordinator](https://github.com/petekp/coordinator). See
+[`herdr/RECIPE.md`](herdr/RECIPE.md) for attribution, layout behavior, and the
+differences from that project.
+
 ## Install or distribute
 
 - **Consumers:** follow [`SETUP.md`](SETUP.md) from a retained checkout/source
@@ -21,8 +34,9 @@ packages visual files, runtime configuration, and an operational skill together.
   explains operation, approval boundaries, results, recovery, and viewers.
 
 The gallery installs visual files only; full backend/skill installation is a
-separate explicit choice. A privacy-reviewed preview image remains a prerequisite
-for gallery submission; no screenshot is included or captured automatically.
+separate explicit choice. The supplied screenshot is included as
+[`herdr/preview.png`](herdr/preview.png); review visible project/session names
+before publishing it. Nothing captures or uploads screenshots automatically.
 
 ## Development
 

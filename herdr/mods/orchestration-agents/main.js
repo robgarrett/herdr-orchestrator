@@ -4,7 +4,7 @@
 import { View, div, svg } from "gpui-kit";
 import { spaceTile } from "./tile.js";
 import { icon } from "./icon.js";
-import { leadPanes, title } from "./tab-names.js";
+import { leadPanes, title, subAgentTitle } from "./tab-names.js";
 import { headerButton, initNewMenu, loadPrograms, newMenu } from "./new-agent.js";
 import { OTHER_TABS_GROUP, continued, otherTabs, splitTabs, tabRow, tabsSection, treeLines } from "./other-tabs.js";
 import { LABEL, palette, indexOf, nextIndex } from "./colors.js";
@@ -460,7 +460,7 @@ export default class Agents extends View {
     });
   }
 
-  subRow(t, s, shown, compact) {
+  subRow(t, s, shown, compact, names) {
     const k = s.t;
     const st = kidStatus(k, this.listed);
     const on = k.address === shown;
@@ -483,7 +483,7 @@ export default class Agents extends View {
       .on_click(() => (this.listed.has(k.address) ? run("pane.focus", { terminal: k.address }) : this.peek(k.address)))
       .children(treeLines(t, s.lines))
       .when(Boolean(pic), el => el.child(div().mr(8).child(pic)))
-      .child(this.nameCell(t, k.address, k.name || k.template || k.program?.name || k.address, bright ? t.foreground : t.muted))
+      .child(this.nameCell(t, k.address, subAgentTitle(k, names.get(k.address)), bright ? t.foreground : t.muted))
       .child(st === "blocked" ? blockedDot : this.status(t, { status: st }, compact));
   }
 
@@ -543,7 +543,7 @@ export default class Agents extends View {
         this.tabsOpen.has(a.address) ? this.tabsOpen.delete(a.address) : this.tabsOpen.add(a.address);
         cx.notify();
       };
-      return [r, ...shownSubs.map((s) => this.subRow(t, s, shown, byPriority)), ...(tabs ? tabsSection(t, tabs, this.tabsOpen.has(a.address), toggle) : [])];
+      return [r, ...shownSubs.map((s) => this.subRow(t, s, shown, byPriority, names)), ...(tabs ? tabsSection(t, tabs, this.tabsOpen.has(a.address), toggle) : [])];
     };
 
     // Folds or opens an agent's sub-agents. With Option, every agent's, to match the one clicked.
@@ -558,7 +558,7 @@ export default class Agents extends View {
       cx.notify();
     };
 
-    const names = this.names(list);
+    const names = this.names(every);
     const dragging = Boolean(this.dragged);
     const pinnedIndex = (address) => pinned.findIndex((a) => a.address === address);
     // Moves a pinned agent to where another one is, keeping the saved places of pinned agents not shown now.
