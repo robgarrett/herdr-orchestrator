@@ -1,0 +1,49 @@
+import { parseArgs } from "node:util";
+import { createInterface } from "node:readline/promises";
+import { fileURLToPath } from "node:url";
+import { applyInstallation, describeInstallation, planInstallation } from "../src/distribution/install.ts";
+import type { InstallComponent } from "../src/distribution/install.ts";
+
+try {
+  const { values } = parseArgs({
+    options: {
+      help: { type: "boolean", short: "h" }, apply: { type: "boolean" },
+      layout: { type: "boolean" }, orchestrator: { type: "boolean" }, skill: { type: "boolean" },
+      "herdr-home": { type: "string" }, "skill-root": { type: "string" },
+      "config-path": { type: "string" }, "state-path": { type: "string" }, "mcp-output": { type: "string" },
+    },
+  });
+  if (values.help) {
+    console.log(`Usage: node scripts/install.ts [--apply] [--layout] [--orchestrator] [--skill]
+  [--herdr-home PATH] [--skill-root PATH] [--config-path PATH] [--state-path PATH] [--mcp-output PATH]
+Default: preview all components. Component flags select only those components.
+--apply still requires interactive human confirmation. Existing targets are never overwritten.
+Does not fetch dependencies, merge config, switch layouts, start services, or delete files.`);
+  } else {
+    const selected = (["layout", "orchestrator", "skill"] as const).filter((name) => values[name]) as InstallComponent[];
+    const plan = await planInstallation({
+      root: fileURLToPath(new URL("../", import.meta.url)),
+      ...(selected.length ? { components: selected } : {}),
+      ...(values["herdr-home"] === undefined ? {} : { herdrHome: values["herdr-home"] }),
+      ...(values["skill-root"] === undefined ? {} : { skillRoot: values["skill-root"] }),
+      ...(values["config-path"] === undefined ? {} : { configPath: values["config-path"] }),
+      ...(values["state-path"] === undefined ? {} : { statePath: values["state-path"] }),
+      ...(values["mcp-output"] === undefined ? {} : { mcpOutput: values["mcp-output"] }),
+    });
+    console.log(JSON.stringify(describeInstallation(plan), null, 2));
+    if (values.apply) {
+      if (plan.blockers.length) throw new Error("Resolve every listed blocker and preview again before applying.");
+      if (!process.stdin.isTTY || !process.stdout.isTTY) throw new Error("Installation requires a human interactive terminal; piped approvals are refused.");
+      const phrase = `install:${plan.fingerprint.slice(0, 12)}`;
+      const terminal = createInterface({ input: process.stdin, output: process.stdout });
+      try {
+        if (await terminal.question(`Create only the listed targets? Type ${phrase}: `) !== phrase) throw new Error("Confirmation did not match; no files were installed.");
+      } finally { terminal.close(); }
+      await applyInstallation(plan);
+      console.log("Installed listed files. Review/merge the MCP fragment and validate the Herdr mods before enabling them.");
+    }
+  }
+} catch (error) {
+  console.error(error instanceof Error ? error.message : "Installation failed; inspect any partial outputs before retrying.");
+  process.exitCode = 1;
+}

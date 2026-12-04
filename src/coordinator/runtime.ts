@@ -1,0 +1,38 @@
+import { dirname, resolve } from "node:path";
+import { createAdapterRegistry } from "../adapters/index.ts";
+import { SqliteStateStore } from "../state/sqlite-store.ts";
+import { loadOrchestratorConfig, validateConfigAdapters } from "./config.ts";
+import { DurableApprovalGate } from "./durable-approval.ts";
+import { CoordinatorEngine } from "./engine.ts";
+import { SessionPolicy } from "./session-policy.ts";
+import { OpenCodeHerdrViewer } from "../herdr/opencode-viewer.ts";
+import { FleetManager } from "../fleet/manager.ts";
+import { GitWorktrees } from "../workspace/git-worktrees.ts";
+import { FleetSweep } from "../workspace/sweep.ts";
+
+/** Local runtime initialization opens state, but never discovers/starts an agent service. */
+export async function createCoordinatorRuntime(options: {
+  directory?: string;
+  configPath?: string;
+  statePath?: string;
+} = {}) {
+  const directory = resolve(options.directory ?? process.cwd());
+  const loaded = await loadOrchestratorConfig({
+    directory, ...(options.configPath === undefined ? {} : { path: options.configPath }),
+  });
+  const registry = createAdapterRegistry();
+  validateConfigAdapters(loaded.config, registry);
+  const project = loaded.path ? dirname(loaded.path) : directory;
+  const statePath = resolve(project, options.statePath ?? ".orchestrator/state.sqlite");
+  const store = await SqliteStateStore.open(statePath);
+  const approvals = new DurableApprovalGate(store, undefined, loaded.config.coordinator.approvalMode);
+  const policy = new SessionPolicy(loaded.config, registry);
+  const workspaces = new GitWorktrees();
+  const engine = new CoordinatorEngine({
+    store, approvals, policy, workspaces, coordinator: loaded.config.coordinator,
+    viewer: new OpenCodeHerdrViewer(),
+  });
+  const fleet = new FleetManager({ engine, store, approvals, policy, domain: loaded.config.coordinator.domain });
+  const sweep = new FleetSweep({ store, policy, workspaces, domain: loaded.config.coordinator.domain });
+  return { engine, store, approvals, statePath, config: loaded.config, registry, fleet, workspaces, sweep };
+}

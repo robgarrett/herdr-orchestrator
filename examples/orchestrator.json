@@ -1,0 +1,12 @@
+{
+  "defaultAdapter": "opencode",
+  "allowedAdapters": ["opencode"],
+  "allowModelOverrides": true,
+  "adapters": {},
+  "coordinator": {
+    "domain": "default",
+    "maxWorkingDelegates": 3,
+    "approvalMode": "automatic",
+    "watchIntervalMs": 2000
+  }
+}
