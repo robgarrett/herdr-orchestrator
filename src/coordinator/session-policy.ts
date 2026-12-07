@@ -33,6 +33,8 @@ export class SessionPolicy {
     return this.registry.get(id);
   }
 
+  get defaultAdapterId(): string { return this.config.defaultAdapter; }
+
   resolveCreate(request: SessionRequest): ResolvedSessionRequest {
     const adapter = this.allowedAdapter(request.adapterId ?? this.config.defaultAdapter);
     if (request.model !== undefined && !this.config.allowModelOverrides) {

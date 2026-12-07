@@ -3,6 +3,15 @@
 A minimal Node.js/TypeScript coordinator with an OpenCode integration and
 product-independent adapter interfaces for future integrations.
 
+Product-specific runtime, viewers, parent verification, and MCP client setup live
+under `src/adapters/opencode/`. See [integration architecture](src/integrations/README.md)
+for adding another product without coupling it to the coordinator.
+
+The commented [configuration example](examples/orchestrator.jsonc) includes
+optional worker model settings. New installs use `orchestrator.jsonc`; existing
+strict-JSON configs remain supported. Project discovery prefers
+`orchestrator.jsonc` over `orchestrator.json`.
+
 The Herdr layout and custom mods are in [`herdr/`](herdr/RECIPE.md).
 The runtime does not edit installed layouts; the separate opt-in installer
 packages visual files, runtime configuration, and an operational skill together.
@@ -95,6 +104,11 @@ For the continuous workflow see **[the fleet guide](src/fleet/README.md)**.
   non-force, and requires separate human terminal confirmation.
 - [Optional Herdr viewers](src/herdr/README.md) attach read-only to existing
   sessions under the configured lifecycle policy, without resending work.
+- For reliable nesting, register your main native session and verified
+  `parentAddress`, then submit with that `coordinatorSessionId`. Viewers inherit
+  the task's snapshotted parent/space—not window focus. Reconnects use explicit
+  `coordinator_viewer_rebind`; stale/missing ownership defers presentation only.
+  Existing unowned tasks are never silently adopted.
 
 ## Coordinator configuration
 

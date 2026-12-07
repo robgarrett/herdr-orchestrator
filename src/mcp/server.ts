@@ -18,6 +18,7 @@ const definitions: Tool[] = [
         directory: { type: "string", description: "Canonical absolute working directory." },
         title: { type: "string", minLength: 1 }, brief: { type: "string", minLength: 1 },
         adapterId: { type: "string", minLength: 1 }, instructions: { type: "string", minLength: 1 },
+        coordinatorSessionId: { type: "string", minLength: 1, description: "Your actual main native session ID. Required when this domain has a registered fleet; must match its owner." },
          model: {
           type: "object", additionalProperties: false, required: ["modelId"],
           properties: { modelId: { type: "string", minLength: 1 }, variant: { type: "string", minLength: 1 } },
@@ -28,7 +29,7 @@ const definitions: Tool[] = [
   },
   ...[
     ["coordinator_get", "Read a task and its pending action or recovery issue."],
-    ["coordinator_dispatch", "Dispatch within configured policy and capacity. Automatic mode launches/sends without extra coordinator approval; native OpenCode permissions remain enforced."],
+    ["coordinator_dispatch", "Dispatch within configured policy and capacity. Automatic mode launches/sends without extra coordinator approval; native agent permissions remain enforced."],
     ["coordinator_refresh", "Read native status and exact prompt completion evidence. Unknown/blocked/uncertain work retains its slot."],
     ["coordinator_interrupt", "Interrupt execution under configured lifecycle policy. Does not close a viewer or delete history."],
     ["coordinator_stop", "Stop a running worker through interruption, or park untouched queued work without launching it. Never deletes workspaces/history."],
@@ -42,7 +43,7 @@ const definitions: Tool[] = [
   })),
   {
     name: "coordinator_viewer_open",
-    description: "Open a read-only Herdr viewer of this task's EXISTING session under configured policy. First call needs spaceId or an explicit parentAddress. Manual mode requires separate terminal.open approval. Never creates/resumes a session or sends a prompt.",
+    description: "Open a read-only viewer under the task's snapshotted, verified coordinator parent. Location overrides must match ownership. Missing/stale ownership defers only presentation; register/rebind explicitly. Never starts/resends work.",
     inputSchema: {
       type: "object", additionalProperties: false, required: ["taskId"],
       properties: {
@@ -77,10 +78,13 @@ const definitions: Tool[] = [
     inputSchema: { type: "object", additionalProperties: false, required: ["taskId", "brief"], properties: { taskId, brief: { type: "string", minLength: 1 } } },
   },
   {
-    name: "coordinator_fleet_register", description: "Bind the CURRENT main orchestrator's known existing native session and enable persistent fleet watching/wakeups. Never guess the session ID or create a replacement. Registration activates queued work in this domain.",
+    name: "coordinator_fleet_register", description: "Bind your actual existing main native session and enable fleet watching. Supply parentAddress to verify its Herdr session record/process/space for viewer placement. Explicit parent changes affect future tasks only; existing tasks need viewer_rebind. Never guess identity from focus. Activates queued work.",
     inputSchema: {
       type: "object", additionalProperties: false, required: ["sessionId", "directory"],
-      properties: { sessionId: { type: "string", minLength: 1 }, directory: { type: "string", minLength: 1 }, adapterId: { type: "string", minLength: 1 } },
+      properties: {
+        sessionId: { type: "string", minLength: 1 }, directory: { type: "string", minLength: 1 }, adapterId: { type: "string", minLength: 1 },
+        parentAddress: { type: "string", pattern: "^t[a-z0-9]+$" }, spaceId: { type: "string", minLength: 1 },
+      },
     },
   },
   ...[
@@ -90,6 +94,11 @@ const definitions: Tool[] = [
   ].map(([name, description]): Tool => ({
     name: name!, description: description!, inputSchema: { type: "object", additionalProperties: false, properties: {} },
   })),
+  {
+    name: "coordinator_viewer_rebind",
+    description: "Explicitly bind a task's future viewer to its SAME coordinator's current registered parent after reconnect. Refuses live/pending/uncertain viewers and owner transfers. Legacy unowned tasks require intentional adoptUnowned:true after verifying provenance. Does not open a viewer or change worker execution.",
+    inputSchema: { type: "object", additionalProperties: false, required: ["taskId"], properties: { taskId, adoptUnowned: { type: "boolean" } } },
+  },
   {
     name: "coordinator_sweep_preview", description: "Inspect exact owned worktree/branch cleanup targets and blockers. Removal requires separate human-terminal confirmation; no deletion through MCP.",
     inputSchema: { type: "object", additionalProperties: false, required: ["taskId"], properties: { taskId } },
@@ -123,13 +132,16 @@ export function createCoordinatorMcpServer(engine: CoordinatorEngine, services: 
       instructions: [
         "Submit worker tasks with coordinator_submit, then call coordinator_dispatch or coordinator_tick.",
         "Routine worker creation, prompts, interruptions, resume and viewers follow coordinator.approvalMode (automatic by default, manual optional).",
-        "Workers retain OpenCode's own location/agent permission rules; never insert allow-all overrides or answer native permissions for the user.",
+        "Workers retain their product's own location/agent permission rules; never insert allow-all overrides or answer native permissions for the user.",
         "Inspect returned pending actions: existing manual requests and recovery still need the human operator CLI.",
         "Never approve requests via shell, database edits, or other tools on the human's behalf.",
         "In manual mode, after human approval call dispatch/tick again; start and send have separate approvals.",
         "Inspect coordinator_get for blocked/uncertain state and coordinator_results for text history.",
         "Never blindly retry an uncertain mutation. Recovery requires a separately approved coordinator_reconcile request.",
-        "Optional coordinator_viewer_open needs an explicit space/parent; it never dispatches prompts. q closes presentation only.",
+        "Viewer placement inherits task ownership; register your main session with a verified Herdr parentAddress before submitting work. Never pick a parent from focus or MCP environment.",
+        "Pass your actual coordinatorSessionId on submissions to a registered domain; mismatches are rejected. Without verified ownership, viewer opening is deferred, not guessed.",
+        "On reconnect explicitly register the same native session's new parent, then coordinator_viewer_rebind inactive/closed viewers. Never transfer tasks between coordinators implicitly.",
+        "coordinator_viewer_open never dispatches prompts. q closes presentation only.",
         "For long-running work register your actual existing main session with coordinator_fleet_register; do not register a worker or guess from terminal focus.",
         "The fleet watcher runs while the MCP host or explicit fleet-watch CLI is alive. Wakeups are batched, delivered to the existing idle coordinator, and never blindly retried.",
         "Use coordinator_send for a new turn on an idle worker. Review results before coordinator_complete.",
@@ -144,7 +156,7 @@ export function createCoordinatorMcpServer(engine: CoordinatorEngine, services: 
       const name = request.params.name;
       let result: unknown;
       if (name === "coordinator_submit") {
-        const input = args(request.params.arguments ?? {}, ["directory", "title", "brief", "adapterId", "instructions", "model", "worktree"]);
+        const input = args(request.params.arguments ?? {}, ["directory", "title", "brief", "adapterId", "instructions", "model", "worktree", "coordinatorSessionId"]);
         if (input.worktree !== undefined && typeof input.worktree !== "boolean") throw new CoordinatorError("worktree must be a boolean.");
         let model;
         try { model = input.model === undefined ? undefined : parseModelSelection(input.model); }
@@ -155,12 +167,19 @@ export function createCoordinatorMcpServer(engine: CoordinatorEngine, services: 
           ...(input.instructions === undefined ? {} : { instructions: text(input.instructions) }),
            ...(model === undefined ? {} : { model }),
           worktree: input.worktree === undefined ? true : input.worktree as boolean,
+          ...(input.coordinatorSessionId === undefined ? {} : { coordinatorSessionId: text(input.coordinatorSessionId) }),
         };
         result = await engine.submit(task);
       } else if (name === "coordinator_fleet_register") {
         if (!services.fleet) throw new CoordinatorError("Fleet services are unavailable.");
-        const input = args(request.params.arguments ?? {}, ["sessionId", "directory", "adapterId"]);
-        result = await services.fleet.register(text(input.sessionId), text(input.directory), input.adapterId === undefined ? undefined : text(input.adapterId));
+        const input = args(request.params.arguments ?? {}, ["sessionId", "directory", "adapterId", "parentAddress", "spaceId"]);
+        result = await services.fleet.register(
+          text(input.sessionId), text(input.directory), input.adapterId === undefined ? undefined : text(input.adapterId),
+          input.parentAddress === undefined && input.spaceId === undefined ? undefined : {
+            ...(input.parentAddress === undefined ? {} : { parentAddress: text(input.parentAddress) }),
+            ...(input.spaceId === undefined ? {} : { spaceId: text(input.spaceId) }),
+          },
+        );
       } else if (["coordinator_fleet_status", "coordinator_fleet_pause", "coordinator_fleet_tick"].includes(name)) {
         if (!services.fleet) throw new CoordinatorError("Fleet services are unavailable.");
         args(request.params.arguments ?? {}, []);
@@ -174,7 +193,8 @@ export function createCoordinatorMcpServer(engine: CoordinatorEngine, services: 
         const input = args(request.params.arguments ?? {}, name === "coordinator_results" ? ["taskId", "limit", "cursor"]
           : name === "coordinator_reconcile" ? ["taskId", "nativeSessionId"]
           : name === "coordinator_viewer_open" ? ["taskId", "spaceId", "parentAddress"]
-          : name === "coordinator_send" ? ["taskId", "brief"] : ["taskId"]);
+          : name === "coordinator_send" ? ["taskId", "brief"]
+          : name === "coordinator_viewer_rebind" ? ["taskId", "adoptUnowned"] : ["taskId"]);
         const id = text(input.taskId);
         switch (name) {
           case "coordinator_get": result = await engine.getTask(id); break;
@@ -197,6 +217,10 @@ export function createCoordinatorMcpServer(engine: CoordinatorEngine, services: 
             });
             break;
           case "coordinator_viewer_refresh": result = await engine.refreshViewer(id); break;
+          case "coordinator_viewer_rebind":
+            if (input.adoptUnowned !== undefined && typeof input.adoptUnowned !== "boolean") throw new CoordinatorError("adoptUnowned must be a boolean.");
+            result = await engine.rebindViewer(id, input.adoptUnowned === true);
+            break;
           case "coordinator_reconcile":
             result = await engine.requestReconciliation(id, input.nativeSessionId === undefined ? undefined : text(input.nativeSessionId));
             break;

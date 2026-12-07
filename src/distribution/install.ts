@@ -1,9 +1,13 @@
 import { lstat, mkdir, readFile, realpath, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { dirname, join, resolve, isAbsolute, parse, sep } from "node:path";
+import { dirname, join, resolve, parse, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { HERDR_FILES, MOD_NAMES, SHIPPED_MODS, exists, packageFile, sourceFiles, sha256 } from "./files.ts";
-import { parseOrchestratorConfig } from "../coordinator/config.ts";
+import { parseOrchestratorConfigText } from "../coordinator/config.ts";
+import { createClientInstallationRegistry } from "./clients.ts";
+import { DEFAULT_INTEGRATION_ID, DEFAULT_RUNTIME_DEPENDENCIES } from "../integrations/defaults.ts";
+import type { IntegrationRegistry } from "../integrations/registry.ts";
+import type { ClientConfigurationOptions } from "./client-types.ts";
 
 export type InstallComponent = "layout" | "orchestrator" | "skill";
 export interface InstallOptions {
@@ -14,6 +18,10 @@ export interface InstallOptions {
   readonly configPath?: string;
   readonly statePath?: string;
   readonly mcpOutput?: string;
+  /** Main-agent MCP client, independent of the configured worker adapter. */
+  readonly clientId?: string;
+  /** Trusted embedding API; the CLI uses the shipped integration registry. */
+  readonly integrations?: IntegrationRegistry;
 }
 
 interface InstallFile {
@@ -33,25 +41,17 @@ export interface InstallPlan {
   readonly configuration: {
     readonly node: string; readonly config: string; readonly state: string;
     readonly mcpFragment?: ReturnType<typeof mcpConfiguration>;
+    readonly clientId: string;
   };
   readonly fingerprint: string;
 }
 
-export function mcpConfiguration(options: {
-  root: string; node: string; config: string; state: string; skillRoot?: string;
-}) {
-  for (const path of [options.root, options.node, options.config, options.state, ...(options.skillRoot ? [options.skillRoot] : [])]) {
-    if (!isAbsolute(path) || /[\x00-\x1f]/.test(path)) throw new Error("MCP configuration requires absolute local paths without controls.");
-  }
-  return {
-    $schema: "https://opencode.ai/config.json",
-    mcp: { servers: { orchestrator: {
-      type: "local",
-      command: [options.node, join(options.root, "bin/herdr-orchestrator-mcp.js"), "--config", options.config, "--state", options.state],
-      cwd: options.root, protocol: "legacy",
-    } } },
-    ...(options.skillRoot ? { skills: [options.skillRoot] } : {}),
-  };
+export function mcpConfiguration(
+  options: ClientConfigurationOptions,
+  clientId = DEFAULT_INTEGRATION_ID,
+  integrations?: IntegrationRegistry,
+): Record<string, unknown> {
+  return (integrations?.createClients() ?? createClientInstallationRegistry()).get(clientId).configuration(options);
 }
 
 function fingerprint(files: readonly InstallFile[], directories: readonly string[], components: readonly InstallComponent[]): string {
@@ -79,14 +79,17 @@ async function targetBlockers(path: string): Promise<string[]> {
 export async function planInstallation(options: InstallOptions): Promise<InstallPlan> {
   if (Number(process.versions.node.split(".")[0]) < 24) throw new Error("Node.js 24 or newer is required.");
   const root = await realpath(options.root);
+  const integrations = options.integrations;
+  const clientId = options.clientId ?? DEFAULT_INTEGRATION_ID;
+  const client = (integrations?.createClients() ?? createClientInstallationRegistry()).get(clientId);
   const home = homedir();
   const configHome = process.env.XDG_CONFIG_HOME || join(home, ".config");
   const stateHome = process.env.XDG_STATE_HOME || join(home, ".local/state");
   const herdrHome = resolve(options.herdrHome ?? process.env.HERDR_APP_HOME ?? join(configHome, "herdr-app"));
-  const skillRoot = resolve(options.skillRoot ?? join(configHome, "opencode/skills"));
-  const config = resolve(options.configPath ?? join(configHome, "herdr-orchestrator/orchestrator.json"));
+  const skillRoot = resolve(options.skillRoot ?? client.skillRoot(configHome));
+  const config = resolve(options.configPath ?? join(configHome, "herdr-orchestrator/orchestrator.jsonc"));
   const state = resolve(options.statePath ?? join(stateHome, "herdr-orchestrator/state.sqlite"));
-  const mcpOutput = resolve(options.mcpOutput ?? join(dirname(config), "opencode.mcp.json"));
+  const mcpOutput = resolve(options.mcpOutput ?? join(dirname(config), client.mcpFileName));
   const components = options.components ?? ["layout", "orchestrator", "skill"];
   if (components.length === 0 || new Set(components).size !== components.length
     || components.some((value) => !["layout", "orchestrator", "skill"].includes(value))) throw new Error("Invalid install components.");
@@ -98,11 +101,11 @@ export async function planInstallation(options: InstallOptions): Promise<Install
     "No dependency installation, model work, layout switch, config merge, update, or deletion is performed.",
   ];
   const configuration = {
-    node: process.execPath, config, state,
+    node: process.execPath, config, state, clientId,
     ...(components.includes("orchestrator") ? {
       mcpFragment: mcpConfiguration({
         root, node: process.execPath, config, state, ...(components.includes("skill") ? { skillRoot } : {}),
-      }),
+      }, clientId, integrations),
     } : {}),
   };
   const add = (path: string, data: Buffer | string): void => {
@@ -117,6 +120,10 @@ export async function planInstallation(options: InstallOptions): Promise<Install
   if (components.includes("layout")) {
     directories.push(...MOD_NAMES.map((name) => join(herdrHome, "mods", name)));
     for (const path of HERDR_FILES) add(join(herdrHome, path.slice("herdr/".length)), (await packageFile(root, path)).data);
+    add(join(herdrHome, "mods/orchestration-new-menu/installation.json"), json({
+      schemaVersion: 1, node: process.execPath, config,
+      coordinator: join(root, "bin/herdr-orchestrator.js"),
+    }));
     for (const name of SHIPPED_MODS) {
       const path = join(herdrHome, "mods", name);
       if (!await exists(path) || !(await lstat(path)).isDirectory()) blockers.push(`Required shipped Herdr mod is missing: ${path}`);
@@ -124,14 +131,15 @@ export async function planInstallation(options: InstallOptions): Promise<Install
     notes.push("Existing layout/mod names cause a conflict, even when contents match. Use agent-guided renaming rather than overwriting.");
   }
   if (components.includes("orchestrator")) {
-    const defaults = (await packageFile(root, "examples/orchestrator.json")).data;
-    parseOrchestratorConfig(JSON.parse(defaults.toString("utf8")));
+    const example = config.endsWith(".jsonc") ? "examples/orchestrator.jsonc" : "examples/orchestrator.json";
+    const defaults = (await packageFile(root, example)).data;
+    parseOrchestratorConfigText(defaults.toString("utf8"), config);
     add(config, defaults);
     add(mcpOutput, json(configuration.mcpFragment));
     add(join(dirname(config), "installation.json"), json({
-      schemaVersion: 1, version: pkg.version, source: root, config, state, mcpFragment: mcpOutput,
+      schemaVersion: 1, version: pkg.version, source: root, config, state, mcpFragment: mcpOutput, clientId,
     }));
-    for (const name of ["@opencode/client", "@modelcontextprotocol/sdk"]) {
+    for (const name of ["@modelcontextprotocol/sdk", ...(integrations?.runtimeDependencies() ?? DEFAULT_RUNTIME_DEPENDENCIES)]) {
       try {
         let path = dirname(fileURLToPath(import.meta.resolve(name)));
         let matched = false;
@@ -152,7 +160,7 @@ export async function planInstallation(options: InstallOptions): Promise<Install
         blockers.push(`Runtime dependency ${name} is missing/mismatched. Review the package installation or run npm ci --ignore-scripts in the retained source before applying.`);
       }
     }
-    notes.push(`Manually merge ${mcpOutput} into the chosen OpenCode config, preserving unrelated settings. Do not replace an existing orchestrator server silently.`);
+    notes.push(client.guidance(mcpOutput));
     notes.push("The private state database is created only when the MCP host/CLI is started, not by this installer.");
     if (await exists(state)) notes.push(`Existing state will be referenced, not overwritten: ${state}. Review it before enabling this MCP configuration.`);
   }
@@ -164,7 +172,7 @@ export async function planInstallation(options: InstallOptions): Promise<Install
       add(join(destination, path.slice("skills/herdr-orchestrator/".length)), (await packageFile(root, path)).data);
     }
     add(join(destination, "installation.json"), json({
-      schemaVersion: 1, source: root, config, state, node: process.execPath,
+      schemaVersion: 1, source: root, config, state, node: process.execPath, clientId,
       coordinator: join(root, "bin/herdr-orchestrator.js"),
     }));
     if (!components.includes("orchestrator")) notes.push("Skill-only installation does not configure an MCP host; connect an existing one separately.");

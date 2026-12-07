@@ -1,5 +1,5 @@
 import type { AgentMessage, AgentSession, AgentStatus } from "../adapters/types.ts";
-import type { OpenCodeSessionReader } from "./opencode-reader.ts";
+import type { SessionReader } from "./session-reader.ts";
 
 /** Prevent transcript content from emitting terminal commands, status reports, or forged titles. */
 export function safeTerminalText(text: string): string {
@@ -16,7 +16,7 @@ function limited(text: string, bytes: number): string {
 }
 
 function viewerTitle(title: string): string {
-  const text = safeTerminalText(title).replace(/\s+/g, " ").trim() || "OpenCode session";
+  const text = safeTerminalText(title).replace(/\s+/g, " ").trim() || "Agent session";
   return limited(`[viewer] ${text}`, 192);
 }
 
@@ -26,24 +26,29 @@ export function viewerTitleReport(title: string): string {
 }
 
 /** OSC 7501 is colon-separated key/value fields; human text is base64, never raw JSON. */
-export function statusReport(status: AgentStatus, title: string): string {
+export function statusReport(status: AgentStatus, title: string, appId = "herdr-orchestrator"): string {
+  if (!/^[a-zA-Z0-9_-]+$/.test(appId)) throw new Error("Invalid viewer app identity.");
   const state = status.state === "unknown" ? "blocked" : status.state;
   const reason = status.state === "blocked" ? status.reason : undefined;
   const kind = reason === "authentication" ? "auth" : reason === "permission" || reason === "question" ? reason : undefined;
   const message = "message" in status ? status.message ?? "" : `Read-only viewer: ${status.state}`;
-  return `\x1b]7501;state=${state}:app=opencode:title=${Buffer.from(viewerTitle(title)).toString("base64")}`
+  return `\x1b]7501;state=${state}:app=${appId}:title=${Buffer.from(viewerTitle(title)).toString("base64")}`
     + `${kind ? `:kind=${kind}` : ""}:msg=${Buffer.from(limited(safeTerminalText(message).replace(/\s+/g, " "), 2_048)).toString("base64")}\x1b\\`;
 }
 
 /** Consumes read-only history and live events. Cancellation affects only this subscription. */
 export async function renderSessionViewer(options: {
-  reader: Pick<OpenCodeSessionReader, "getMessages" | "getStatus" | "watch">;
+  reader: Pick<SessionReader, "getMessages" | "getStatus" | "watch">;
   session: AgentSession;
   title: string;
   signal: AbortSignal;
   write: (text: string) => void;
+  appId?: string;
+  displayName?: string;
 }): Promise<void> {
   const { reader, session, title, signal, write } = options;
+  const appId = options.appId ?? session.adapterId;
+  const displayName = safeTerminalText(options.displayName ?? session.adapterId).replace(/\s+/g, " ");
   const seen = new Map<string, string>();
   const message = (item: AgentMessage): void => {
     if (signal.aborted || seen.get(item.id) === item.text) return;
@@ -67,21 +72,21 @@ export async function renderSessionViewer(options: {
   };
   signal.throwIfAborted();
   write(viewerTitleReport(title));
-  write(`Read-only OpenCode viewer: ${safeTerminalText(title)}\nSession: ${safeTerminalText(session.sessionId)}\n`
+  write(`Read-only ${displayName} viewer: ${safeTerminalText(title)}\nSession: ${safeTerminalText(session.sessionId)}\n`
     + "No chat input. q / Ctrl+C disconnects this viewer only.\n");
-  write(statusReport(await reader.getStatus(session), title));
+  write(statusReport(await reader.getStatus(session), title, appId));
   await history();
   let connected = false;
   for await (const event of reader.watch(session, signal)) {
     if (signal.aborted) return;
     // Resnapshot after subscribing to close the gap between initial history and live events.
     if (!connected) { connected = true; await history(); }
-    if (event.type === "status") write(statusReport(event.status, title));
+    if (event.type === "status") write(statusReport(event.status, title, appId));
     else if (event.type === "message") message(event.message);
     else if (event.type === "compacted") write("\n[Session compacted; displayed history is a projection.]\n");
   }
   if (!signal.aborted) {
-    write(statusReport({ state: "unknown", message: "Viewer event subscription ended; native execution was not stopped." }, title));
+    write(statusReport({ state: "unknown", message: "Viewer event subscription ended; native execution was not stopped." }, title, appId));
     write("\n[Disconnected. No session was created, resumed, prompted, or interrupted.]\n");
   }
 }

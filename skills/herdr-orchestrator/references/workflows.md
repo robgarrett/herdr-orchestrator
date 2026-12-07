@@ -8,11 +8,15 @@ The examples below are templates, not authorization to execute approvals.
 
 1. Discover the current tool catalog; do not use old manual-only descriptions.
 2. Inspect `coordinator_list` and `coordinator_fleet_status`. Register your actual
-   existing main session for continuous work, never a guessed ID or a worker.
+   existing main session and explicit Herdr parent for continuous/visible work,
+   never a guessed ID or a worker. Call
+   `coordinator_fleet_register({sessionId,directory,parentAddress})` after
+   verifying that terminal's session record. Registration enables queued work.
 3. Submit a scoped brief and acceptance criteria. MCP creates an owned worktree
    by default; set `worktree:false` for read-only/shared-directory/non-Git tasks.
    Worktree creation needs a canonical Git repository root on a branch with a
-   commit. Do not copy uncommitted files or credentials automatically.
+   commit. Pass your actual `coordinatorSessionId` in a registered domain;
+   a missing/mismatched ID is refused. Do not copy uncommitted files or credentials.
 4. Dispatch or let the registered watcher's next pass dispatch it. No separate
    operator command is needed for routine lifecycle actions in automatic mode.
 5. Workers obey native OpenCode permissions. Surface blocked permission/questions
@@ -94,11 +98,13 @@ the native UI where supported; the coordinator does not answer them.
 
 ## Herdr presentation
 
-1. Read `herdr-app ls` and, for the explicit parent, `hc get --json -- TERMINAL_ID`.
-   Use the main agent's actual terminal identity where available; never choose a
-   different session solely because it is focused.
-2. Call `coordinator_viewer_open` with the task ID and explicit local space and/or
-   parent. A verified parent's space label may supply the space ID.
+1. Read `herdr-app ls` and `hc get --json -- TERMINAL_ID` for your explicit parent.
+   Register your main native session and that parent before submitting work.
+   The backend verifies session records, root status, process/creation identity
+   and space. Ambiguous OpenCode records defer presentation; never choose by focus.
+2. Submit with `coordinatorSessionId`, then call `coordinator_viewer_open({taskId})`
+   once a native worker exists. Its parent/space comes from task ownership;
+   mismatched overrides cannot silently reparent the viewer.
 3. In automatic mode it opens on the request. In manual mode, show the
    `terminal.open` request and ask the human to approve using the same operator
    command template.
@@ -107,6 +113,14 @@ the native UI where supported; the coordinator does not answer them.
    disconnects this read-only projection. It never stops worker execution.
 6. A lost launch acknowledgement is `uncertain`. Refresh can recover a matching
    terminal; never blindly open a duplicate or delete terminals to clear state.
+7. Missing/stale ownership sets a presentation-only `viewerIssue` or `deferred`
+   state; it never stops worker execution or opens an orphan tab.
+8. On reconnect, explicitly register the same main session's new parent, then
+   call `coordinator_viewer_rebind({taskId})`. First close/refresh live viewers
+   and resolve pending/uncertain opens. Then request a fresh viewer.
+9. Legacy tasks require inspected provenance and intentional `adoptUnowned:true`
+   on rebind. Owned tasks cannot transfer to another coordinator. Prior owner
+   and viewer snapshots are retained; native sessions/history are unchanged.
 
 ## Installation and updates
 

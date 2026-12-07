@@ -6,6 +6,7 @@ import type {
   OpenTerminalOptions,
   TerminalHandle,
   TerminalSnapshot,
+  TerminalStatusReport,
 } from "./types.ts";
 
 function object(value: unknown): Record<string, unknown> {
@@ -43,18 +44,35 @@ function parseTerminal(value: unknown): TerminalSnapshot {
   if (foreground && (!Number.isSafeInteger(foreground.pid) || Number(foreground.pid) <= 0)) {
     throw new Error("Invalid hc foreground process.");
   }
+  const parseStatus = (value: unknown): TerminalStatusReport => {
+    const record = object(value);
+    if (typeof record.state !== "string") throw new Error("Invalid hc status record.");
+    return {
+      state: record.state,
+      ...(typeof record.app === "string" ? { app: record.app } : {}),
+      ...(typeof record.title === "string" ? { title: record.title } : {}),
+    };
+  };
+  const records = raw.records === undefined ? undefined
+    : Object.fromEntries(Object.entries(object(raw.records)).map(([id, record]) => [id, parseStatus(record)]));
+  if (raw.created_ms !== undefined && (!Number.isSafeInteger(raw.created_ms) || Number(raw.created_ms) < 0)) {
+    throw new Error("Invalid hc creation timestamp.");
+  }
   return {
     address: raw.address,
     ...(typeof raw.parent === "string" ? { parentAddress: raw.parent } : {}),
     state: raw.state,
     argv: strings(raw.argv),
     labels: labels as Record<string, string>,
+    ...(records === undefined ? {} : { records }),
+    ...(typeof raw.created_ms === "number" ? { createdAtMs: raw.created_ms } : {}),
     ...(status ? {
       status: {
         state: status.state as string,
         ...(typeof status.app === "string" ? { app: status.app } : {}),
         ...(typeof status.kind === "string" ? { kind: status.kind } : {}),
         ...(typeof status.msg === "string" ? { message: status.msg } : {}),
+        ...(typeof status.title === "string" ? { title: status.title } : {}),
       },
     } : {}),
     ...(foreground ? {

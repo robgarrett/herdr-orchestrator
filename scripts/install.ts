@@ -12,11 +12,12 @@ try {
       layout: { type: "boolean" }, orchestrator: { type: "boolean" }, skill: { type: "boolean" },
       "herdr-home": { type: "string" }, "skill-root": { type: "string" },
       "config-path": { type: "string" }, "state-path": { type: "string" }, "mcp-output": { type: "string" },
+      client: { type: "string" },
     },
   });
   if (values.help) {
     console.log(`Usage: node scripts/install.ts [--apply] [--layout] [--orchestrator] [--skill]
-  [--herdr-home PATH] [--skill-root PATH] [--config-path PATH] [--state-path PATH] [--mcp-output PATH]
+  [--herdr-home PATH] [--skill-root PATH] [--config-path PATH] [--state-path PATH] [--mcp-output PATH] [--client ID]
 Default: preview all components. Component flags select only those components.
 --apply still requires interactive human confirmation. Existing targets are never overwritten.
 Does not fetch dependencies, merge config, switch layouts, start services, or delete files.`);
@@ -33,6 +34,7 @@ Does not fetch dependencies, merge config, switch layouts, start services, or de
       ...(values["config-path"] === undefined ? {} : { configPath: values["config-path"] }),
       ...(values["state-path"] === undefined ? {} : { statePath: values["state-path"] }),
       ...(values["mcp-output"] === undefined ? {} : { mcpOutput: values["mcp-output"] }),
+      ...(values.client === undefined ? {} : { clientId: values.client }),
     });
     console.log(JSON.stringify(describeInstallation(plan), null, 2));
     if (values.apply) {

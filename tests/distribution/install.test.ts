@@ -8,6 +8,7 @@ import { test } from "node:test";
 import { applyInstallation, planInstallation, mcpConfiguration, describeInstallation } from "../../src/distribution/install.ts";
 import type { InstallOptions } from "../../src/distribution/install.ts";
 import { SHIPPED_MODS } from "../../src/distribution/files.ts";
+import { loadOrchestratorConfig } from "../../src/coordinator/config.ts";
 
 async function destinations(): Promise<InstallOptions & { sandbox: string }> {
   const sandbox = await realpath(await mkdtemp(join(tmpdir(), "orchestrator-install-")));
@@ -46,6 +47,10 @@ test("safe application into scratch roots installs the complete workflow with co
   ]);
   assert.equal(mcp.mcp.servers.orchestrator.protocol, "legacy");
   assert.deepEqual(mcp.skills, [options.skillRoot]);
+  const launcher = JSON.parse(await readFile(join(options.herdrHome!, "mods/orchestration-new-menu/installation.json"), "utf8"));
+  assert.equal(launcher.config, options.configPath);
+  assert.equal(launcher.node, process.execPath);
+  assert.equal(launcher.coordinator, join(await realpath(options.root), "bin/herdr-orchestrator.js"));
   assert.equal((await lstat(options.configPath!)).mode & 0o777, 0o600);
   await assert.rejects(() => lstat(options.statePath!), { code: "ENOENT" });
   const skill = await readFile(join(options.skillRoot!, "herdr-orchestrator/SKILL.md"), "utf8");
@@ -90,6 +95,7 @@ test("component selection is explicit and overlapping destinations cannot create
   assert.equal(layout.configuration.mcpFragment, undefined);
   const runtime = await planInstallation({ ...options, components: ["orchestrator"] });
   assert.ok(runtime.files.every((file) => file.path.startsWith(join(options.sandbox, "config"))));
+  assert.ok(layout.files.some(file => file.path.endsWith("/orchestration-new-menu/installation.json")));
   await assert.rejects(() => planInstallation({ ...options, mcpOutput: options.configPath! }), /overlap/);
 });
 
@@ -111,7 +117,23 @@ test("portable MCP generator uses supplied consumer paths, never embeds a publis
   const config = mcpConfiguration({
     root: "/consumer/source", node: "/consumer/node", config: "/consumer/config.json", state: "/consumer/state.sqlite",
   });
-  assert.equal(config.mcp.servers.orchestrator.cwd, "/consumer/source");
-  assert.ok(config.mcp.servers.orchestrator.command.includes("/consumer/source/bin/herdr-orchestrator-mcp.js"));
+  const mcp = config.mcp as { servers: { orchestrator: { cwd: string; command: string[] } } };
+  assert.equal(mcp.servers.orchestrator.cwd, "/consumer/source");
+  assert.ok(mcp.servers.orchestrator.command.includes("/consumer/source/bin/herdr-orchestrator-mcp.js"));
   assert.throws(() => mcpConfiguration({ root: "relative", node: "/node", config: "/config", state: "/state" }), /absolute/);
+});
+
+test("JSONC installation preserves commented model options while explicit JSON stays strict", async () => {
+  const options = await destinations();
+  const configPath = join(options.sandbox, "config/orchestrator.jsonc");
+  const plan = await planInstallation({ ...options, configPath, components: ["orchestrator"] });
+  await applyInstallation(plan);
+  const content = await readFile(configPath, "utf8");
+  assert.match(content, /\/\/\s+"modelId":/);
+  assert.match(content, /\/\/\s+"variant":/);
+  const loaded = await loadOrchestratorConfig({ path: configPath });
+  assert.deepEqual(loaded.config.adapters.opencode, {});
+  const jsonPlan = await planInstallation({ ...await destinations(), components: ["orchestrator"] });
+  const json = jsonPlan.files.find((file) => file.path === jsonPlan.configuration.config)!;
+  assert.deepEqual(JSON.parse(json.data.toString()).adapters.opencode, {});
 });

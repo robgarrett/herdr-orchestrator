@@ -287,7 +287,7 @@
           "id": "tabs",
           "type": "block",
           "content": {
-            "mod": "sheet-tabs"
+            "mod": "orchestration-tabs"
           },
           "size": {
             "px": 46

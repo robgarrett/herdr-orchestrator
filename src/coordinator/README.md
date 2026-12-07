@@ -52,6 +52,20 @@ explicitly registered implementation and configuration allowlist entry.
 
 ## First task
 
+### Commented configuration
+
+New installations use `orchestrator.jsonc`, based on
+[`examples/orchestrator.jsonc`](../../examples/orchestrator.jsonc). Its OpenCode
+entry includes commented-out `model.modelId` and optional `model.variant`.
+Leave the model block commented to use the native default; replace placeholders
+before enabling it. JSONC accepts line/block comments and trailing commas.
+
+Project discovery checks `orchestrator.jsonc` first, then `orchestrator.json`.
+An invalid JSONC file is an error, never a reason to silently use the JSON file.
+An explicit `--config PATH` selects only that file. Existing `.json` configs
+remain strict JSON; an explicit `.json` installer destination gets the plain
+JSON example instead. No installed configuration is migrated automatically.
+
 In the default **automatic mode**, ask the main agent to submit and dispatch a
 task: no separate operator approval is needed for worktree creation, worker
 start, or the initial prompt. MCP defaults to an isolated worktree; supply
@@ -59,6 +73,9 @@ start, or the initial prompt. MCP defaults to an isolated worktree; supply
 marking it done. For long-running work, register the existing main session with
 `coordinator_fleet_register`; its watcher continues the queue and wakes the main
 agent on meaningful changes. See the fleet guide before enabling it.
+For nested viewers, register the main terminal's verified `parentAddress` and
+pass that main native `coordinatorSessionId` on submissions. Tasks snapshot their
+owner; viewer requests inherit the correct parent and space.
 
 ### Optional manual-mode walkthrough
 
@@ -119,6 +136,7 @@ the same database. Otherwise you will see different tasks and approval requests.
 | `coordinator_complete` | Mark an inactive task in review as done. |
 | `coordinator_viewer_open` | Open under lifecycle policy; manual mode needs `terminal.open` approval. |
 | `coordinator_viewer_refresh` | Inspect the viewer terminal without changing agent execution or retrying uncertain opens. |
+| `coordinator_viewer_rebind` | Explicitly bind closed/deferred viewers to the same coordinator's current parent; legacy adoption is opt-in. |
 | `coordinator_fleet_register` / `_status` / `_pause` / `_tick` | Bind/inspect/pause/run the continuous fleet workflow. |
 | `coordinator_sweep_preview` | Inspect exact owned cleanup targets and safety blockers; never deletes. |
 
@@ -134,8 +152,10 @@ MCP server/database to untrusted users. Domains scope queries, not authenticatio
 
 ## Optional Herdr presentation
 
-See the [viewer guide](../herdr/README.md). Supply an explicit space and/or a
-verified parent terminal. Automatic mode opens on that request; in manual mode,
+See the [viewer guide](../herdr/README.md). Register the main session and verified
+parent before submission; `coordinator_viewer_open({taskId})` inherits that owned
+context. Missing/stale ownership defers presentation, never execution.
+Automatic mode opens on a valid request; in manual mode,
 approve the separate `terminal.open` request and repeat the **viewer tool**.
 Do not dispatch/resend the task to view it.
 The read-only viewer streams projected history/status and cannot create/resume

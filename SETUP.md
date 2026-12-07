@@ -1,6 +1,6 @@
 # Set up Herdr Orchestrator
 
-The npm package includes the layout, all three custom mods, the Node.js
+The npm package includes the layout, its custom mods, the Node.js
 orchestrator, and an agent skill. **Installing a gallery layout alone does not
 install the backend.** Offer the person either visual-only setup or the full
 workflow; ask before a global npm installation or any configuration changes.
@@ -142,7 +142,8 @@ herdr-orchestrator approvals --config /installed/orchestrator.json --state /inst
 ```
 
 The actual absolute paths are in the generated installation receipt/skill
-metadata. Model defaults belong in the installed `orchestrator.json`;
+metadata. Model defaults belong in the installed `orchestrator.jsonc` (or an
+existing `orchestrator.json`);
 credentials stay in OpenCode's native authentication setup.
 
 ## 5. Validate and select the layout separately
@@ -158,6 +159,31 @@ herdr-app status
 
 Confirm the rendered window too. The existing layout remains available. There
 is no backend launch hidden in the mods, no new key bindings, and no update poller.
+Opening the agent chooser does run the short-lived, read-only `agent-menu` CLI
+to read the installed config; it does not start an MCP host, create a state
+database or launch an agent until you choose one.
+
+### Configure the + menu
+
+Only entries under `adapters` populate the layout's tab-bar and Agents + menus:
+
+```jsonc
+"adapters": {
+  "opencode": {}
+}
+```
+
+Herdr supplies the icons and launch commands. Unavailable configured agents show
+“not installed” and cannot be selected. Missing/unreadable configuration or an
+empty `adapters` object leaves only Terminal, New space and worktree actions;
+there is no detected-agent fallback. Menu membership does not use
+`allowedAdapters` or `defaultAdapter`, and it does not change worker policy.
+
+The layout installer creates
+`mods/orchestration-new-menu/installation.json` with the explicit config, Node
+and operator CLI paths. A layout-only installation can point at an existing
+config using `--config-path`; without a readable config it shows no agents.
+Shipped Herdr mods and existing configuration are not overwritten.
 
 ## 6. Read-only smoke test
 
@@ -186,7 +212,10 @@ before sharing a screenshot.
 ## 7. Enable long-running coordination
 
 Have the main agent follow the installed skill's continuous-workflow guidance
-and register its **actual existing native session ID**. Registration activates the domain's
+and register its **actual existing native session ID**, with an explicit verified
+Herdr `parentAddress` when viewers are wanted. Submit tasks with the matching
+`coordinatorSessionId`; viewer requests then inherit that task's parent and space.
+Registration activates the domain's
 queue, so review existing tasks first. The watcher runs while the MCP host is
 alive and wakes that same main session when workers need review or help. An
 explicit `fleet-watch` CLI process can outlive an MCP connection; no system
@@ -199,6 +228,23 @@ MCP submissions use isolated worktrees by default. Ensure `.orchestrator/` is
 ignored in the consumer's repository, with consent before editing its ignore
 file. Cleanup preview is available to the agent, but destructive removal always
 requires exact human-terminal confirmation.
+
+On reconnect, register the same main native session with its current verified
+parent, then explicitly `coordinator_viewer_rebind` tasks whose old viewers are
+closed/resolved. Legacy tasks without ownership require inspected,
+intentional `adoptUnowned:true`; owned tasks cannot transfer between coordinators.
+Missing/ambiguous session reports defer only presentation, not worker execution.
+Update the installed skill separately with consent; repository edits do not
+overwrite an existing skill installation.
+
+## MCP client selection
+
+The installer accepts `--client ID` (default: `opencode`). This selects the
+main agent's MCP configuration format and skill location, not the worker adapter.
+Only OpenCode is currently shipped; unknown clients are rejected. The OpenCode
+definition is implemented in `src/adapters/opencode/installation.ts`; the generic
+installer delegates to the registered client profile. See
+[integration architecture](src/integrations/README.md) before adding a client.
 
 ## Updating or uninstalling
 

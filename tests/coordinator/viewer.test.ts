@@ -18,7 +18,7 @@ async function existing(h: ReturnType<typeof coordinatorHarness>, status: "revie
 }
 
 function execution(task: Task) {
-  const { viewer: _viewer, terminalId: _terminalId, updatedAt: _updated, ...rest } = task;
+  const { viewer: _viewer, terminalId: _terminalId, viewerIssue: _viewerIssue, updatedAt: _updated, ...rest } = task;
   return rest;
 }
 
@@ -157,7 +157,7 @@ test("missing sessions/providers and changed approval targets fail before any te
   const saved = await existing(enabled);
   const pending = await enabled.engine.openViewer(saved.id, { spaceId: "space-1" });
   await gate.decide(pending.viewer!.action.id, true);
-  await assert.rejects(() => enabled.engine.openViewer(saved.id, { spaceId: "space-2" }), /differs from the pending approval/);
+  await assert.rejects(() => enabled.engine.openViewer(saved.id, { spaceId: "space-2" }), /differs from.*pending approval/);
   await store.saveTask({
     ...pending, session: { ...pending.session!, sessionId: "different" },
   });

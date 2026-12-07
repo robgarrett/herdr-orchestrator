@@ -21,12 +21,18 @@ in Herdr. Loading this skill does not authorize launching work.
    `SETUP.md` or ask the user where the MCP host is configured.
 4. Check `coordinator_list` before submitting anything that might duplicate work.
    Scope the task, working directory, acceptance criteria, and stop conditions.
-5. For long-running work, bind **your actual existing main OpenCode session**
-   with `coordinator_fleet_register({sessionId,directory})`. Do not guess an ID
-   from focus or register a worker. Verify identity from your native session
-   context; ask if unavailable. Registration enables queued work in this domain,
+5. For long-running work or nested viewers, bind **your actual existing main
+   OpenCode session** with
+   `coordinator_fleet_register({sessionId,directory,parentAddress})`. Verify that
+   the explicit terminal reports your session via `hc get`; its space is
+   inherited. Never guess from focus or the MCP server's inherited environment,
+   or register a worker. Verify identity from your native session context; ask
+   if unavailable. Registration enables queued work in this domain,
    so inspect an existing queue first. Read `coordinator_fleet_status` on resume
    and after compaction. Persist the authorized project plan in project documents.
+6. Pass your actual native session ID as `coordinatorSessionId` on submissions
+   to a registered domain. If another coordinator owns that domain, use the
+   appropriate domain/installation; never impersonate its ID.
 
 ## Non-negotiable boundaries
 
@@ -54,7 +60,8 @@ in Herdr. Loading this skill does not authorize launching work.
 
 ## Working sequence
 
-Register the verified main session for long-running work → submit scoped tasks →
+Register the verified main session and Herdr parent → submit scoped tasks with
+`coordinatorSessionId` →
 dispatch (or let the watcher dispatch within capacity) → read **all** result
 pages on completion/wakeup → review work/tests → complete only when appropriate.
 
@@ -71,11 +78,25 @@ after they record their decision in their own terminal.
 
 ## Viewers are not workers
 
-`coordinator_viewer_open` opens a read-only viewer under lifecycle policy for the
-existing task session. Provide an explicitly verified Herdr space/parent; never
-guess from whichever window happens to be focused. In manual mode, after human
+`coordinator_viewer_open({taskId})` inherits the task's snapshotted coordinator
+owner and verified Herdr parent/space. For user-requested visible workers, call
+it once the native worker session exists. Location overrides must match ownership;
+never choose from window focus. In manual mode, after human
 approval repeat the **viewer tool**, not dispatch. A viewer cannot chat, resume, resend, or answer
 native permission prompts. Closing it disconnects presentation only.
+
+Missing/stale ownership sets `viewerIssue` or a `deferred` viewer state. Continue
+worker execution without inventing a fallback tab. Explicitly register the
+same main native session with its current verified parent, then call
+`coordinator_viewer_rebind({taskId})` and request the viewer again. First close
+and refresh live viewers and resolve pending/uncertain opens. Existing tasks
+do not silently adopt a changed fleet parent.
+
+Legacy/unregistered tasks have no owner. Inspect their provenance before choosing
+`coordinator_viewer_rebind({taskId,adoptUnowned:true})`; never bulk-adopt tasks.
+Rebind cannot transfer an owned task to another coordinator or change native work.
+One registered coordinator owns each domain; this is a local workflow check,
+not caller authentication.
 
 ## Report honestly
 

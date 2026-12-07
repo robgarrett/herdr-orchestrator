@@ -10,11 +10,13 @@ import type { Coordinator, CoordinatorOptions, Task, TaskOperation } from "./typ
 import { ViewerCoordinator } from "./viewer.ts";
 import type { SessionViewer, ViewerLocation } from "../herdr/viewer-types.ts";
 import { GitWorktrees } from "../workspace/git-worktrees.ts";
+import type { SessionViewerRegistry } from "../herdr/presentation-registry.ts";
 
 export interface SubmitTask extends SessionRequest {
   readonly title: string;
   readonly brief: string;
   readonly worktree?: boolean;
+  readonly coordinatorSessionId?: string;
 }
 
 import { CoordinatorError, CapacityError } from "./errors.ts";
@@ -43,6 +45,7 @@ export class CoordinatorEngine implements Coordinator {
     approvals?: ApprovalGate;
     now?: () => string;
     viewer?: SessionViewer;
+    viewers?: SessionViewerRegistry;
     workspaces?: GitWorktrees;
   }) {
     nonempty(options.coordinator.domain, "Domain");
@@ -59,6 +62,7 @@ export class CoordinatorEngine implements Coordinator {
       store: this.store, policy: this.policy, approvals: this.gate,
       domain: this.options.domain, now: this.now,
       ...(options.viewer === undefined ? {} : { provider: options.viewer }),
+      ...(options.viewers === undefined ? {} : { providers: options.viewers }),
     });
   }
 
@@ -81,11 +85,17 @@ export class CoordinatorEngine implements Coordinator {
       ...(worktree ? { worktree } : {}),
       turn: 1,
     };
-    await this.store.transaction((tx) => {
+    return this.store.transaction((tx) => {
       if (tx.getTask(id)) throw new CoordinatorError("Task ID already exists.");
-      tx.saveTask(task);
+      const fleet = tx.getFleet(this.options.domain);
+      if ((fleet && input.coordinatorSessionId !== fleet.target.sessionId)
+        || (!fleet && input.coordinatorSessionId !== undefined)) {
+        throw new CoordinatorError("Supply the registered main coordinatorSessionId for this domain; no task was queued.");
+      }
+      const owned = { ...task, ...(fleet?.owner ? { owner: fleet.owner } : {}) };
+      tx.saveTask(owned);
+      return owned;
     });
-    return task;
   }
 
   async enqueue(task: Task): Promise<void> {
@@ -97,6 +107,7 @@ export class CoordinatorEngine implements Coordinator {
       title: task.title, brief: task.brief, directory: task.directory, adapterId: task.adapterId,
       ...(task.model === undefined ? {} : { model: task.model }),
       ...(task.instructions === undefined ? {} : { instructions: task.instructions }),
+      ...(task.owner ? { coordinatorSessionId: task.owner.session.sessionId } : {}),
     }, task.id);
   }
 
@@ -475,6 +486,10 @@ export class CoordinatorEngine implements Coordinator {
   }
 
   refreshViewer(taskId: string): Promise<Task> { return this.viewers.refresh(taskId); }
+
+  rebindViewer(taskId: string, adoptUnowned = false): Promise<Task> {
+    return this.viewers.rebind(taskId, adoptUnowned);
+  }
 
   async tick(): Promise<readonly Task[]> {
     for (const task of await this.listTasks()) {

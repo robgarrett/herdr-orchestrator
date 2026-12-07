@@ -1,9 +1,15 @@
-import { OpenCodeAdapter } from "./opencode/index.ts";
-import { AdapterRegistry } from "./registry.ts";
+import { createOpenCodeIntegration } from "./opencode/integration.ts";
+import { IntegrationRegistry } from "../integrations/registry.ts";
+import type { AdapterRegistry } from "./registry.ts";
 
 /** Registration does not launch a process, connect to a server, or load secrets. */
+export function createIntegrationRegistry(): IntegrationRegistry {
+  const integrations = new IntegrationRegistry();
+  integrations.register(createOpenCodeIntegration());
+  return integrations;
+}
+
+/** Backward-compatible product-independent adapter view of the shipped integrations. */
 export function createAdapterRegistry(): AdapterRegistry {
-  const registry = new AdapterRegistry();
-  registry.register(new OpenCodeAdapter());
-  return registry;
+  return createIntegrationRegistry().createAdapters();
 }

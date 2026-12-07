@@ -95,6 +95,21 @@ test("preserves an explicitly reported parent terminal identity", async () => {
   assert.equal(terminal?.parentAddress, "tparent");
 });
 
+test("preserves keyed session reports and creation identity for verified parent binding", async () => {
+  const runner = new FakeRunner();
+  runner.responses.push(result({
+    ...rawTerminal(), created_ms: 1000,
+    status: { state: "working", app: "opencode", title: "Main" },
+    records: { ses_main: { state: "working", app: "opencode", title: "Main" } },
+  }));
+  const snapshot = await new HcTerminalTransport(runner).getTerminal("t1");
+  assert.equal(snapshot?.createdAtMs, 1000);
+  assert.equal(snapshot?.records?.ses_main?.title, "Main");
+  assert.equal(snapshot?.status?.title, "Main");
+  runner.responses.push(result({ ...rawTerminal(), records: { ses_main: { state: 123 } } }));
+  await assert.rejects(() => new HcTerminalTransport(runner).getTerminal("t1"), /Invalid hc status record/);
+});
+
 test("conditional sends preserve the prompt as one argument and never force input", async () => {
   const runner = new FakeRunner();
   runner.responses.push(result({ turn: 1 }));

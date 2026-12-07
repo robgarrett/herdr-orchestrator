@@ -3,7 +3,7 @@ import { createWriteStream } from "node:fs";
 import { dirname, join, resolve, basename } from "node:path";
 import { spawn } from "node:child_process";
 import { pipeline } from "node:stream/promises";
-import { parseOrchestratorConfig } from "../coordinator/config.ts";
+import { parseOrchestratorConfigText } from "../coordinator/config.ts";
 import { exists, releaseFiles, sha256 } from "./files.ts";
 import type { PackageFile } from "./files.ts";
 
@@ -30,7 +30,9 @@ export async function inspectRelease(root: string): Promise<ReleaseInspection> {
   for (const path of ["src/mcp/index.ts", "src/cli/coordinator.ts", "scripts/install.ts", "scripts/package-release.ts"]) text(path);
   const skill = text("skills/herdr-orchestrator/SKILL.md");
   if (!/^---\r?\n/.test(skill) || !/^description:\s+\S/m.test(skill)) throw new Error("The release skill needs discoverable frontmatter.");
-  parseOrchestratorConfig(JSON.parse(text("examples/orchestrator.json")));
+  for (const path of ["examples/orchestrator.json", "examples/orchestrator.jsonc"]) {
+    parseOrchestratorConfigText(text(path), path);
+  }
   const preview = files.find((file) => file.path === "herdr/preview.png");
   if (preview && !preview.data.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) {
     throw new Error("herdr/preview.png does not have a PNG signature.");

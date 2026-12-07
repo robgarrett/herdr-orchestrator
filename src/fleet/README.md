@@ -23,7 +23,8 @@ allow-all rule for worker tools. No permission configuration is changed for you.
 ## Register the main session once
 
 The main agent calls `coordinator_fleet_register` with **its actual existing
-native session ID** and canonical directory. It must get that identity from
+native session ID**, canonical directory, and explicit `parentAddress` when
+Herdr viewers are wanted. It must get that identity from
 its session context, not terminal focus, a guessed ID, or a worker. If it cannot
 verify the identity, ask the user. Registration verifies the session through
 the adapter, persists the binding, and enables automatic dispatch/wakeups for
@@ -34,6 +35,23 @@ target is refused rather than silently retargeting notifications.
 `coordinator_fleet_status` shows the binding, heartbeat, queued notices and wake
 delivery state. `coordinator_fleet_pause` stops future automatic passes; it does
 not abort an in-flight pass, interrupt workers, or delete anything.
+
+Registration with a parent verifies its keyed session report, root status,
+foreground process/creation identity and space. A stable coordinator owner ID
+and verified presentation are persisted. Submissions must supply the actual
+`coordinatorSessionId` matching the registered main. Each task snapshots that
+owner; viewer requests then need only the task ID, not repeated parent guesses.
+
+Registering another parent for the same main affects future tasks only.
+Existing tasks need explicit `coordinator_viewer_rebind` after old viewers are
+closed/refreshed or resolved. Unowned legacy tasks need inspected, intentional
+adoption; owned tasks cannot transfer between coordinators. Headless registration
+still supports execution/wakeups, but cannot place viewers until explicitly bound.
+
+Classic stdio MCP does not authenticate a per-tool caller's native session.
+The supplied ID is checked against the domain, not inferred from inherited
+environment. Use separate domains for different coordinators and retain native
+permissions; this local service is not a multi-user security boundary.
 
 ## Running and waking
 

@@ -2,7 +2,7 @@ import { lstat, readFile, readdir } from "node:fs/promises";
 import { join, extname } from "node:path";
 import { createHash } from "node:crypto";
 
-export const MOD_NAMES = ["orchestration-topbar", "orchestration-spaces", "orchestration-agents"] as const;
+export const MOD_NAMES = ["orchestration-topbar", "orchestration-spaces", "orchestration-agents", "orchestration-tabs", "orchestration-new-menu"] as const;
 export const SHIPPED_MODS = ["sheet-side", "sheet-tabs", "sheet-pane", "files", "changes", "workspace-chrome"] as const;
 
 /** Deliberately explicit: never copy generated editor definitions, local state, or an entire Herdr home. */
@@ -18,12 +18,14 @@ export const HERDR_FILES = [
   ...["main.js", "waiting.js", "other-tabs.js", "colors.js", "workflow.svg", "README.md",
     "new-agent.js", "tile.js", "icon.js", "tab-names.js", "mod.json", "LICENSE"]
     .map((file) => `herdr/mods/orchestration-agents/${file}`),
+  ...["main.js", "sidebar.js", "mod.json"].map(file => `herdr/mods/orchestration-tabs/${file}`),
+  ...["main.js", "choices.js", "mod.json"].map(file => `herdr/mods/orchestration-new-menu/${file}`),
 ] as const;
 
 const ROOT_FILES = [
   "LICENSE", "NOTICE.md", "README.md", "SETUP.md", "PUBLISHING.md",
   "package.json", "package-lock.json", "tsconfig.json", "tsconfig.npm.json", "gulpfile.mjs",
-  "examples/orchestrator.json", "herdr/RECIPE.md", "npm/README.md",
+  "examples/orchestrator.json", "examples/orchestrator.jsonc", "herdr/RECIPE.md", "npm/README.md",
   "scripts/stage-npm.mjs", "scripts/stage-npm.d.mts",
   "bin/herdr-orchestrator-mcp.js", "bin/herdr-orchestrator.js", "bin/herdr-orchestrator-setup.js",
 ] as const;

@@ -7,7 +7,7 @@ import { promisify } from "node:util";
 import { test } from "node:test";
 import { createAdapterRegistry } from "../../src/adapters/index.ts";
 import { ScaffoldAdapter } from "../../src/adapters/scaffold-adapter.ts";
-import { loadOrchestratorConfig, parseOrchestratorConfig, validateConfigAdapters } from "../../src/coordinator/config.ts";
+import { loadOrchestratorConfig, parseOrchestratorConfig, parseOrchestratorConfigText, validateConfigAdapters } from "../../src/coordinator/config.ts";
 
 test("built-in configuration restricts workers to OpenCode without imposing a model", () => {
   const config = parseOrchestratorConfig({});
@@ -118,4 +118,44 @@ test("CLI inspects effective settings and fails closed for invalid explicit conf
   assert.equal(JSON.parse(native.stdout).configSource, "built-in defaults");
   const help = await run(process.execPath, [cli, "--help", "--config", "missing.json"], { cwd: directory });
   assert.match(help.stdout, /--config PATH/);
+});
+
+test("JSONC accepts comments and trailing commas without altering strings or relaxing schema validation", () => {
+  const source = `{
+    // Worker defaults
+    "adapters": { "opencode": {
+      /* Native provider IDs are opaque strings. */
+      "model": {
+        "modelId": "provider/https://example/*literal*/",
+        "variant": "quoted\\"//literal",
+      },
+    }, },
+    "allowedAdapters": ["opencode", /* trailing comment */],
+  }`;
+  assert.deepEqual(parseOrchestratorConfigText(source, "config.jsonc").adapters.opencode?.model, {
+    modelId: "provider/https://example/*literal*/", variant: 'quoted"//literal',
+  });
+  assert.throws(() => parseOrchestratorConfigText(source, "config.json"), /Invalid JSON/);
+  assert.throws(() => parseOrchestratorConfigText('{"typo": true /* comment */}', "config.jsonc"), /unsupported/);
+  for (const malformed of ['{/* unfinished', '{"x": "unterminated}', '{"allowedAdapters": [,]}', '{"allowedAdapters": ["opencode",,]}']) {
+    assert.throws(() => parseOrchestratorConfigText(malformed, "config.jsonc"), /Invalid JSON/);
+  }
+  assert.throws(() => parseOrchestratorConfigText('{"private-secret": /* incomplete', "config.jsonc"), (error: unknown) => {
+    assert.ok(error instanceof Error);
+    assert.ok(!error.message.includes("private-secret"));
+    return true;
+  });
+});
+
+test("discovery prefers JSONC, fails closed if invalid, and explicit JSON remains selectable", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "orchestrator-jsonc-"));
+  await writeFile(join(directory, "orchestrator.json"), '{"allowModelOverrides": false}');
+  const path = join(directory, "orchestrator.jsonc");
+  await writeFile(path, '{ // Commented config\n "allowModelOverrides": true, }');
+  const loaded = await loadOrchestratorConfig({ directory });
+  assert.equal(loaded.path, path);
+  assert.equal(loaded.config.allowModelOverrides, true);
+  assert.equal((await loadOrchestratorConfig({ directory, path: "orchestrator.json" })).config.allowModelOverrides, false);
+  await writeFile(path, "{ invalid");
+  await assert.rejects(() => loadOrchestratorConfig({ directory }), /Invalid JSON/);
 });

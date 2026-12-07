@@ -7,6 +7,7 @@ import { DatabaseSync } from "node:sqlite";
 import { SqliteStateStore } from "../../src/state/sqlite-store.ts";
 import { coordinatorHarness, fixedTime } from "../helpers/coordinator.ts";
 import type { FleetRecord } from "../../src/fleet/types.ts";
+import { fixtureOwner } from "../helpers/viewer.ts";
 
 test("schema-1 migration preserves tasks/approvals and persists fleet outbox across independent connections", async () => {
   const path = join(await mkdtemp(join(tmpdir(), "orchestrator-fleet-state-")), "state.sqlite");
@@ -43,4 +44,30 @@ test("schema-1 migration preserves tasks/approvals and persists fleet outbox acr
     }), /Rollback/);
     assert.equal((await reopened.transaction((tx) => tx.getFleet("default")))?.enabled, true);
   } finally { reopened.close(); }
+});
+
+test("coordinator ownership and viewer binding snapshots survive SQLite reopen without a schema rewrite", async () => {
+  const path = join(await mkdtemp(join(tmpdir(), "orchestrator-owner-state-")), "state.sqlite");
+  const task = await coordinatorHarness().submit();
+  const owned = { ...task, owner: fixtureOwner };
+  const first = await SqliteStateStore.open(path);
+  await first.transaction((tx) => {
+    tx.saveTask(owned);
+    tx.saveFleet({
+      domain: "default", target: fixtureOwner.session, owner: fixtureOwner,
+      enabled: false, observed: {}, pending: [],
+    });
+  });
+  first.close();
+  const second = await SqliteStateStore.open(path);
+  try {
+    assert.deepEqual((await second.getTask(task.id))?.owner, fixtureOwner);
+    assert.deepEqual((await second.transaction((tx) => tx.getFleet("default")))?.owner, fixtureOwner);
+    const changed = { ...fixtureOwner, presentation: { ...fixtureOwner.presentation!, parentAddress: "tnew" } };
+    await second.transaction((tx) => {
+      const fleet = tx.getFleet("default")!;
+      tx.saveFleet({ ...fleet, owner: changed });
+    });
+    assert.equal((await second.getTask(task.id))?.owner?.presentation?.parentAddress, "tparent");
+  } finally { second.close(); }
 });

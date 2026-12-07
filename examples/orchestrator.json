@@ -2,7 +2,7 @@
   "defaultAdapter": "opencode",
   "allowedAdapters": ["opencode"],
   "allowModelOverrides": true,
-  "adapters": {},
+  "adapters": { "opencode": {} },
   "coordinator": {
     "domain": "default",
     "maxWorkingDelegates": 3,

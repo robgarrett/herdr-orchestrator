@@ -26,7 +26,8 @@ it, without interrupting or deleting the native session.
 - The window has two columns: a sidebar and the work area, on `chrome`.
 - The system title bar is hidden. macOS traffic lights sit at `[12, 16]`.
 - The sidebar starts at 268px wide, with a 44px minimum and 480px maximum.
-- The work column starts with the shipped `sheet-tabs` mod in a 46px row.
+- The work column starts with `orchestration-tabs` in a 46px row, a clone of
+  Herdr's shipped `sheet-tabs` with a config-backed + menu.
   The tab bar stays available even when the shown agent is pinned.
 - The active tab fills the sheet below it. Each terminal pane has a 32px
   `sheet-pane` header, a 1px frame, and an accent focus line. A lone pane keeps
@@ -110,6 +111,19 @@ it, without interrupting or deleting the native session.
 - The Agents + opens a program chooser with an optional tab name and up to
   eight local spaces. Choosing an installed agent starts it in a new tab.
   This menu does not start agents on remote machines.
+- The tab-bar + and Agents + use the same config-backed agent list. Only keys
+  explicitly listed under `adapters` appear, in config order. `allowedAdapters`
+  and `defaultAdapter` do not populate this menu.
+- Herdr supplies names, icons, launch commands and installation checks for those
+  keys. Configured agents that are unavailable are disabled as “not installed”;
+  detected agents absent from the config are not added.
+- Missing/unreadable config or an empty `adapters` object produces no agent
+  section. Terminal, New space, New worktree and Open worktree remain available.
+- The installer writes `mods/orchestration-new-menu/installation.json` pointing
+  to the chosen config and read-only `agent-menu` CLI. The chooser rereads it on
+  every opening, never discovers config from terminal focus or falls back to
+  cached agents. A gallery-only import without that installation record shows
+  only non-agent actions.
 - In the jumper, typing filters by agent or space name. Up/Down moves the
   selection, Enter or a click opens the agent, and Escape closes the popup.
 - The sidebar toggle folds to a 76px rail on macOS and 44px elsewhere. A
@@ -131,6 +145,8 @@ herdr/
     orchestration-topbar/   # Search and sidebar toggle
     orchestration-spaces/   # Spaces, Git summaries, machine groups
     orchestration-agents/   # Agents, helper trees, menus, jumper
+    orchestration-tabs/     # Sheet tabs with the config-backed + menu
+    orchestration-new-menu/ # Configured interactive agents and non-agent actions
 ```
 
 The layout was cloned from Herdr `main` version 0.1.20. Preserve its sheet
@@ -145,7 +161,7 @@ root (row)
       agents (weight 1, min 90, orchestration-agents)
     sidebar-footer (32px, sheet-side, part: foot)
   work (column)
-    tabs (46px, sheet-tabs)
+    tabs (46px, orchestration-tabs)
     work-body (row)
       sheet-left-margin (8px, hidden)
       sheet (row, outside corners)
@@ -172,6 +188,12 @@ These are native Herdr JavaScript mods using `gpui-kit`, `gpui-base`, and
 `sheet-side`, `sheet-tabs`, `sheet-pane`, `files`, `changes`, and
 `workspace-chrome` assets, plus Herdr's menus and dialogs. Those dependencies
 are referenced rather than vendored here.
+
+`orchestration-tabs` retains the shipped sheet-tabs/sidebar behavior and references
+its original assets; it does not replace the installed `sheet-tabs` mod. The new
+chooser launches interactive agent tabs, not orchestrator worker tasks. It does
+not register coordinator ownership, send a task brief, or apply worker-model
+settings to the interactive CLI.
 
 ### Commands, processes, and files
 

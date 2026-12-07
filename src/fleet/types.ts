@@ -1,4 +1,5 @@
 import type { AgentSession } from "../adapters/types.ts";
+import type { CoordinatorOwner } from "../coordinator/ownership.ts";
 
 export interface FleetWake {
   readonly id: string;
@@ -11,6 +12,7 @@ export interface FleetWake {
 export interface FleetRecord {
   readonly domain: string;
   readonly target: AgentSession;
+  readonly owner?: CoordinatorOwner;
   readonly enabled: boolean;
   readonly observed: Readonly<Record<string, string>>;
   readonly pending: readonly string[];

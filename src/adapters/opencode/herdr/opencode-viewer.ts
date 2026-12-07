@@ -1,37 +1,39 @@
-import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { isAbsolute } from "node:path";
-import { HcTerminalTransport } from "./hc-transport.ts";
-import type { AgentSession } from "../adapters/types.ts";
-import type { AgentTerminalTransport, TerminalHandle, TerminalSnapshot } from "./types.ts";
+import { HcTerminalTransport } from "../../../herdr/hc-transport.ts";
+import type { AgentSession } from "../../types.ts";
+import type { AgentTerminalTransport, TerminalHandle } from "../../../herdr/types.ts";
 import { createOpenCodeSessionReader } from "./opencode-reader.ts";
-import type { OpenCodeSessionReader } from "./opencode-reader.ts";
-import type { SessionViewer, ViewerLocation, ViewerPlan } from "./viewer-types.ts";
+import type { SessionReader } from "../../../herdr/session-reader.ts";
+import type { SessionViewer, ViewerLocation, ViewerPlan } from "../../../herdr/viewer-types.ts";
+import type { CoordinatorOwner } from "../../../coordinator/ownership.ts";
+import { OpenCodeParentContext } from "./parent-context.ts";
+import { ViewerParentUnavailableError } from "../../../herdr/parent-context.ts";
 
 const CLI_PATH = fileURLToPath(new URL(
   import.meta.url.endsWith(".js") ? "./opencode-viewer-cli.js" : "./opencode-viewer-cli.ts",
   import.meta.url,
 ));
-
-function parentFingerprint(terminal: TerminalSnapshot): string {
-  return createHash("sha256").update(JSON.stringify({
-    address: terminal.address, argv: terminal.argv, foreground: terminal.foreground,
-    space: terminal.labels["herdr.space"],
-  })).digest("hex");
-}
+const LEGACY_CLI_PATH = fileURLToPath(new URL(
+  import.meta.url.endsWith(".js") ? "../../../herdr/opencode-viewer-cli.js" : "../../../herdr/opencode-viewer-cli.ts",
+  import.meta.url,
+));
 
 /** A read-only session projection, not the native CLI's create-if-missing --session mode. */
 export class OpenCodeHerdrViewer implements SessionViewer {
   readonly adapterId = "opencode";
   private readonly transport: AgentTerminalTransport;
-  private readonly reader: Pick<OpenCodeSessionReader, "attachSession">;
+  private readonly reader: Pick<SessionReader, "attachSession">;
+  private readonly ownerVerifier: ((owner: CoordinatorOwner) => Promise<void>) | undefined;
 
   constructor(options: {
     transport?: AgentTerminalTransport;
-    reader?: Pick<OpenCodeSessionReader, "attachSession">;
+    reader?: Pick<SessionReader, "attachSession">;
+    verifyOwner?: (owner: CoordinatorOwner) => Promise<void>;
   } = {}) {
     this.transport = options.transport ?? new HcTerminalTransport();
     this.reader = options.reader ?? createOpenCodeSessionReader();
+    this.ownerVerifier = options.verifyOwner;
   }
 
   private validate(session: AgentSession): void {
@@ -51,29 +53,36 @@ export class OpenCodeHerdrViewer implements SessionViewer {
     }
   }
 
-  async prepare(session: AgentSession, task: { id: string; title: string }, id: string, location: ViewerLocation): Promise<ViewerPlan> {
+  async verifyOwner(owner: CoordinatorOwner): Promise<void> {
+    if (this.ownerVerifier) return this.ownerVerifier(owner);
+    if (!owner.id || !owner.presentation) throw new ViewerParentUnavailableError();
+    try {
+      await this.verifySession(owner.session);
+      const current = await new OpenCodeParentContext(this.transport).bind(owner.session, owner.presentation);
+      if (JSON.stringify(current) !== JSON.stringify(owner.presentation)) throw new Error("Parent changed.");
+    } catch { throw new ViewerParentUnavailableError(); }
+  }
+
+  async prepare(session: AgentSession, task: { id: string; title: string; owner?: CoordinatorOwner }, id: string, location: ViewerLocation): Promise<ViewerPlan> {
     this.validate(session);
     if (!/^[a-f0-9-]{36}$/.test(id) || !task.id || /[\x00-\x1f\x7f]/.test(task.id)) {
       throw new Error("Invalid viewer or task identity.");
     }
-    if (location.parentAddress !== undefined && !/^t[a-z0-9]+$/.test(location.parentAddress)) {
-      throw new Error("An explicit local parent terminal address is required.");
+    const owner = task.owner;
+    if (!owner?.presentation) throw new ViewerParentUnavailableError();
+    const { parentAddress, spaceId, fingerprint } = owner.presentation;
+    if ((location.parentAddress !== undefined && location.parentAddress !== parentAddress)
+      || (location.spaceId !== undefined && location.spaceId !== spaceId)) throw new Error("Viewer location conflicts with task ownership.");
+    if (owner.session.adapterId === session.adapterId && owner.session.sessionId === session.sessionId
+      && owner.session.connectionId === session.connectionId) {
+      throw new Error("Viewer owner must not be its own worker.");
     }
-    const parent = location.parentAddress ? await this.transport.getTerminal(location.parentAddress) : undefined;
-    if (location.parentAddress && parent?.state !== "live") throw new Error("The requested parent terminal is not live.");
-    const spaceId = location.spaceId ?? parent?.labels["herdr.space"];
-    if (!spaceId || !/^[a-zA-Z0-9_-]{1,128}$/.test(spaceId)) {
-      throw new Error("Specify a local Herdr space ID; it cannot be inferred from this parent.");
-    }
-    if (parent?.labels["herdr.space"] && parent.labels["herdr.space"] !== spaceId) {
-      throw new Error("Parent terminal and requested space do not match.");
-    }
+    await this.verifyOwner(owner);
     await this.verifySession(session);
-    return this.plan(session, task, id, { spaceId, ...(location.parentAddress ? { parentAddress: location.parentAddress } : {}) },
-      parent ? parentFingerprint(parent) : undefined);
+    return this.plan(session, task, id, { spaceId, parentAddress }, fingerprint);
   }
 
-  private plan(session: AgentSession, task: { id: string; title: string }, id: string, location: ViewerLocation, fingerprint?: string): ViewerPlan {
+  private plan(session: AgentSession, task: { id: string; title: string; owner?: CoordinatorOwner }, id: string, location: ViewerLocation, fingerprint?: string): ViewerPlan {
     return {
       id, taskId: task.id, session: { ...session },
       terminal: {
@@ -89,13 +98,15 @@ export class OpenCodeHerdrViewer implements SessionViewer {
           "orchestrator.viewer": id, "orchestrator.task": task.id,
           "orchestrator.adapter": session.adapterId, "orchestrator.session": session.sessionId,
           "orchestrator.connection": session.connectionId!,
+          ...(task.owner ? { "orchestrator.owner": task.owner.id, "orchestrator.parent-session": task.owner.session.sessionId } : {}),
         },
       },
       ...(fingerprint === undefined ? {} : { parentFingerprint: fingerprint }),
+      ...(task.owner ? { owner: structuredClone(task.owner) } : {}),
     };
   }
 
-  private validatePlan(plan: ViewerPlan): void {
+  private validatePlan(plan: ViewerPlan, allowLegacy = false): void {
     this.validate(plan.session);
     if (!/^[a-f0-9-]{36}$/.test(plan.id) || !plan.taskId || /[\x00-\x1f\x7f]/.test(plan.taskId)
       || !/^[a-zA-Z0-9_-]{1,128}$/.test(plan.terminal.spaceId ?? "")
@@ -104,28 +115,35 @@ export class OpenCodeHerdrViewer implements SessionViewer {
     }
     const title = plan.terminal.argv[5]?.slice("--title=".length);
     if (!plan.terminal.argv[5]?.startsWith("--title=") || title === undefined) throw new Error("Invalid viewer command.");
-    const expected = this.plan(plan.session, { id: plan.taskId, title }, plan.id, {
+    if (plan.owner && (plan.terminal.parentAddress !== plan.owner.presentation?.parentAddress
+      || plan.terminal.spaceId !== plan.owner.presentation?.spaceId
+      || plan.parentFingerprint !== plan.owner.presentation?.fingerprint)) throw new Error("Viewer owner/location changed.");
+    let expected = this.plan(plan.session, { id: plan.taskId, title, ...(plan.owner ? { owner: plan.owner } : {}) }, plan.id, {
       ...(plan.terminal.spaceId === undefined ? {} : { spaceId: plan.terminal.spaceId }),
       ...(plan.terminal.parentAddress === undefined ? {} : { parentAddress: plan.terminal.parentAddress }),
     }, plan.parentFingerprint);
+    if (allowLegacy && plan.terminal.argv[1] === LEGACY_CLI_PATH) {
+      // Read-only recovery of old saved plans. Never relaunch an obsolete entrypoint.
+      expected = { ...expected, terminal: {
+        ...expected.terminal, argv: expected.terminal.argv.map((arg, index) => index === 1 ? LEGACY_CLI_PATH : arg),
+      } };
+    }
     if (JSON.stringify(expected) !== JSON.stringify(plan)) throw new Error("Viewer plan is not the approved read-only command.");
   }
 
   async open(plan: ViewerPlan): Promise<TerminalHandle> {
     this.validatePlan(plan);
+    if (!plan.owner) throw new ViewerParentUnavailableError();
+    await this.verifyOwner(plan.owner);
     await this.verifySession(plan.session); // Missing sessions fail closed, never create.
-    if (plan.terminal.parentAddress) {
-      const parent = await this.transport.getTerminal(plan.terminal.parentAddress);
-      if (!parent || parent.state !== "live" || parentFingerprint(parent) !== plan.parentFingerprint) {
-        throw new Error("Parent terminal identity changed since approval.");
-      }
-    }
     const existing = await this.find(plan);
-    return existing ?? this.transport.openTerminal(plan.terminal);
+    if (existing) return existing;
+    await this.verifyOwner(plan.owner); // Recheck after terminal enumeration, immediately before launch.
+    return this.transport.openTerminal(plan.terminal);
   }
 
   async find(plan: ViewerPlan, handle?: TerminalHandle): Promise<TerminalHandle | undefined> {
-    this.validatePlan(plan);
+    this.validatePlan(plan, true);
     const terminals = handle
       ? [await this.transport.getTerminal(handle.address)].filter((value) => value !== undefined)
       : await this.transport.listTerminals();

@@ -1,6 +1,6 @@
 import { parseArgs } from "node:util";
 import { createOpenCodeSessionReader } from "./opencode-reader.ts";
-import { renderSessionViewer, statusReport, viewerTitleReport } from "./viewer-renderer.ts";
+import { renderSessionViewer, statusReport, viewerTitleReport } from "../../../herdr/viewer-renderer.ts";
 
 const controller = new AbortController();
 const disconnect = (): void => controller.abort();
@@ -27,13 +27,13 @@ try {
   const session = await reader.attachSession(values.session, values.directory);
   if (session.connectionId !== values.connection) throw new Error("Viewer authority changed.");
   await renderSessionViewer({
-    reader, session, title, signal: controller.signal,
+    reader, session, title, appId: "opencode", displayName: "OpenCode", signal: controller.signal,
     write: (text) => { process.stdout.write(text); },
   });
 } catch {
   if (!controller.signal.aborted) {
     process.stdout.write(viewerTitleReport(title));
-    process.stdout.write(statusReport({ state: "error", message: "Read-only viewer could not verify/read this session. Native execution was not changed." }, title));
+    process.stdout.write(statusReport({ state: "error", message: "Read-only viewer could not verify/read this session. Native execution was not changed." }, title, "opencode"));
     process.stdout.write("\nViewer connection failed. No session was created or prompt sent.\n");
     process.exitCode = 1;
   }

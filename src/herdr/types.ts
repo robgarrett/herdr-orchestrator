@@ -30,6 +30,7 @@ export interface TerminalStatusReport {
   readonly app?: string;
   readonly kind?: string;
   readonly message?: string;
+  readonly title?: string;
 }
 
 export interface TerminalSnapshot {
@@ -39,6 +40,8 @@ export interface TerminalSnapshot {
   readonly argv: readonly string[];
   readonly labels: Readonly<Record<string, string>>;
   readonly status?: TerminalStatusReport;
+  readonly records?: Readonly<Record<string, TerminalStatusReport>>;
+  readonly createdAtMs?: number;
   readonly foreground?: {
     readonly pid: number;
     readonly argv: readonly string[];

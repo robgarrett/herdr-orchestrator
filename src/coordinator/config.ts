@@ -2,6 +2,19 @@ import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import type { AdapterRegistry } from "../adapters/registry.ts";
 import type { ModelSelection } from "../adapters/types.ts";
+import { DEFAULT_INTEGRATION_ID } from "../integrations/defaults.ts";
+import { parseJsonc } from "./jsonc.ts";
+
+export function parseOrchestratorConfigText(content: string, path: string): OrchestratorConfig {
+  let value: unknown;
+  try {
+    value = path.endsWith(".jsonc") ? parseJsonc(content) : JSON.parse(content);
+  } catch {
+    // Never echo file contents: a misconfigured file might contain credentials.
+    throw new Error(`Invalid JSON/JSONC in coordinator configuration at ${path}.`);
+  }
+  return parseOrchestratorConfig(value);
+}
 
 export interface AdapterConfig {
   readonly model?: ModelSelection;
@@ -60,8 +73,8 @@ export function parseModelSelection(value: unknown): ModelSelection {
 export function parseOrchestratorConfig(value: unknown): OrchestratorConfig {
   const input = object(value, "Coordinator configuration");
   keys(input, ["defaultAdapter", "allowedAdapters", "allowModelOverrides", "adapters", "coordinator"], "Coordinator configuration");
-  const defaultAdapter = text(input.defaultAdapter === undefined ? "opencode" : input.defaultAdapter, "defaultAdapter");
-  const allowed = input.allowedAdapters === undefined ? ["opencode"] : input.allowedAdapters;
+  const defaultAdapter = text(input.defaultAdapter === undefined ? DEFAULT_INTEGRATION_ID : input.defaultAdapter, "defaultAdapter");
+  const allowed = input.allowedAdapters === undefined ? [DEFAULT_INTEGRATION_ID] : input.allowedAdapters;
   if (!Array.isArray(allowed) || allowed.length === 0) {
     throw new Error("allowedAdapters must be a non-empty array.");
   }
@@ -124,22 +137,22 @@ export async function loadOrchestratorConfig(options: {
   /** Explicit paths are required to exist; the default project file is optional. */
   readonly path?: string;
 } = {}): Promise<LoadedConfig> {
-  const path = resolve(options.directory ?? process.cwd(), options.path ?? "orchestrator.json");
+  let path = resolve(options.directory ?? process.cwd(), options.path ?? "orchestrator.jsonc");
   let content: string;
   try {
     content = await readFile(path, "utf8");
   } catch (error) {
     if (options.path === undefined && (error as NodeJS.ErrnoException).code === "ENOENT") {
-      return { config: parseOrchestratorConfig({}) };
+      path = resolve(options.directory ?? process.cwd(), "orchestrator.json");
+      try {
+        content = await readFile(path, "utf8");
+      } catch (fallbackError) {
+        if ((fallbackError as NodeJS.ErrnoException).code === "ENOENT") return { config: parseOrchestratorConfig({}) };
+        throw new Error(`Cannot read coordinator configuration at ${path}.`);
+      }
+    } else {
+      throw new Error(`Cannot read coordinator configuration at ${path}.`);
     }
-    throw new Error(`Cannot read coordinator configuration at ${path}.`);
   }
-  let value: unknown;
-  try {
-    value = JSON.parse(content);
-  } catch {
-    // Do not echo file contents: a misconfigured file might contain credentials.
-    throw new Error(`Invalid JSON in coordinator configuration at ${path}.`);
-  }
-  return { config: parseOrchestratorConfig(value), path };
+  return { config: parseOrchestratorConfigText(content, path), path };
 }

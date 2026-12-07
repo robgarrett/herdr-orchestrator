@@ -21,8 +21,8 @@ test("npm tarball contains installable entry points and the complete setup asset
   for (const path of [
     "package.json", "bin/herdr-orchestrator-mcp.js", "bin/herdr-orchestrator.js",
     "bin/herdr-orchestrator-setup.js", "build/npm/src/mcp/index.js", "build/npm/scripts/install.js",
-    "build/npm/src/herdr/opencode-viewer-cli.js",
-    "examples/orchestrator.json", "herdr/layouts/orchestration.json",
+    "build/npm/src/adapters/opencode/herdr/opencode-viewer-cli.js",
+    "examples/orchestrator.json", "examples/orchestrator.jsonc", "herdr/layouts/orchestration.json",
     "skills/herdr-orchestrator/SKILL.md", "SETUP.md", "LICENSE",
   ]) assert.ok(paths.includes(path), path);
   assert.ok(!paths.some((path) => /(^|\/)(node_modules|tests|dist|\.orchestrator)(\/|$)|(^|\/)\.env|^package-lock\.json$/.test(path)
@@ -36,7 +36,7 @@ test("npm tarball contains installable entry points and the complete setup asset
   assert.match(rootReadme, /## Development/);
   assert.doesNotMatch(npmReadme, /## Development|npm run (package|deploy)|!\[[^\]]+\]\(herdr\/preview\.png\)/);
   assert.match(npmReadme, /https:\/\/raw\.githubusercontent\.com\/robgarrett\/herdr-orchestrator\/main\/herdr\/preview\.png/);
-  assert.match(await readFile(join(root, "build/npm/src/herdr/opencode-viewer.js"), "utf8"), /opencode-viewer-cli\.js/);
+  assert.match(await readFile(join(root, "build/npm/src/adapters/opencode/herdr/opencode-viewer.js"), "utf8"), /opencode-viewer-cli\.js/);
   const { stdout: help } = await exec(process.execPath, [join(root, "bin/herdr-orchestrator-setup.js"), "--help"]);
   assert.match(help, /Default: preview all components/);
   const extracted = join(output, "extracted");

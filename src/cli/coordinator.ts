@@ -1,6 +1,6 @@
 import { parseArgs } from "node:util";
 import { createInterface } from "node:readline/promises";
-import { createCoordinatorRuntime } from "../coordinator/runtime.ts";
+import { readAgentMenu } from "../herdr/agent-menu.ts";
 import { runFleet } from "../fleet/runner.ts";
 
 async function confirm(phrase: string): Promise<void> {
@@ -25,35 +25,49 @@ async function main(): Promise<void> {
       instructions: { type: "string" }, session: { type: "string" },
       space: { type: "string" }, parent: { type: "string" },
       worktree: { type: "boolean" }, apply: { type: "boolean" },
+      "coordinator-session": { type: "string" }, "adopt-unowned": { type: "boolean" },
     },
   });
   if (values.help) {
     console.log(`Usage: npm run coordinator -- COMMAND [ID] [--config PATH] [--state PATH]
 Commands:
+  agent-menu (read only; lists only explicit adapters; no config means no agents)
   list | get ID | approvals | results ID
   submit --directory ABSOLUTE --title TEXT --brief TEXT [--adapter ID] [--model ID] [--variant VALUE] [--instructions TEXT]
   dispatch ID | tick | refresh ID | interrupt ID | stop ID | resume ID | retry ID | complete ID
   send ID --brief TEXT | sweep ID [--apply]
-  fleet-register NATIVE_SESSION_ID --directory ABSOLUTE [--adapter ID]
+  fleet-register NATIVE_SESSION_ID --directory ABSOLUTE [--adapter ID] [--parent TERMINAL_ID] [--space SPACE_ID]
   fleet-status | fleet-pause | fleet-tick | fleet-watch
   fleet-ack WAKE_ID (human confirmation after inspecting an uncertain wake)
   approve REQUEST_ID | deny REQUEST_ID    (human terminal confirmation required)
   reconcile TASK_ID [--session NATIVE_ID] (request human-approved recovery; never resends work)
   viewer TASK_ID [--space SPACE_ID] [--parent TERMINAL_ID] | viewer-status TASK_ID
+  viewer-rebind TASK_ID [--adopt-unowned]
     (request/consume separate terminal.open approval; repeat viewer after approval)
 Use --worktree on submit for an isolated managed worktree.
+For registered domains, submit also requires --coordinator-session YOUR_MAIN_NATIVE_ID.
+Viewers inherit verified task ownership; explicit overrides must match. Rebind never changes worker execution.
 Routine lifecycle actions are automatic by default; approvalMode:manual restores separate approvals.
 Sweep removal and uncertain recovery always require a human terminal.`);
     return;
   }
   const command = positionals[0] ?? "list";
-  const allowed = ["list", "get", "approvals", "results", "submit", "dispatch", "tick", "refresh", "interrupt", "stop", "resume", "retry", "complete", "approve", "deny", "reconcile", "viewer", "viewer-status", "send", "sweep", "fleet-register", "fleet-status", "fleet-pause", "fleet-tick", "fleet-watch", "fleet-ack"];
+  if (command === "agent-menu") {
+    if (positionals.length !== 1 || Object.keys(values).some((key) => key !== "config")) {
+      throw new Error("agent-menu accepts only --config PATH.");
+    }
+    console.log(JSON.stringify(await readAgentMenu(values.config)));
+    return;
+  }
+  const allowed = ["list", "get", "approvals", "results", "submit", "dispatch", "tick", "refresh", "interrupt", "stop", "resume", "retry", "complete", "approve", "deny", "reconcile", "viewer", "viewer-status", "viewer-rebind", "send", "sweep", "fleet-register", "fleet-status", "fleet-pause", "fleet-tick", "fleet-watch", "fleet-ack"];
   if (!allowed.includes(command)) throw new Error("Unknown coordinator command. Use --help.");
   const requiresId = !["list", "approvals", "submit", "tick", "fleet-status", "fleet-pause", "fleet-tick", "fleet-watch"].includes(command);
   const id = positionals[1];
   if ((requiresId && !id) || positionals.length > (requiresId ? 2 : 1)) throw new Error("Unexpected command arguments. Use --help.");
   if (values.variant !== undefined && values.model === undefined) throw new Error("--variant requires --model.");
   if (values.apply && command !== "sweep") throw new Error("--apply is only valid for sweep.");
+  if (values["adopt-unowned"] && command !== "viewer-rebind") throw new Error("--adopt-unowned is only valid for viewer-rebind.");
+  const { createCoordinatorRuntime } = await import("../coordinator/runtime.ts");
   const runtime = await createCoordinatorRuntime({
     ...(values.config === undefined ? {} : { configPath: values.config }),
     ...(values.state === undefined ? {} : { statePath: values.state }),
@@ -72,6 +86,7 @@ Sweep removal and uncertain recovery always require a human terminal.`);
           ...(values.adapter === undefined ? {} : { adapterId: values.adapter }),
           ...(values.instructions === undefined ? {} : { instructions: values.instructions }),
           ...(values.worktree === undefined ? {} : { worktree: values.worktree }),
+          ...(values["coordinator-session"] === undefined ? {} : { coordinatorSessionId: values["coordinator-session"] }),
           ...(values.model === undefined ? {} : { model: {
             modelId: values.model, ...(values.variant === undefined ? {} : { variant: values.variant }),
           } }),
@@ -91,7 +106,11 @@ Sweep removal and uncertain recovery always require a human terminal.`);
         break;
       case "fleet-register":
         if (!values.directory) throw new Error("fleet-register requires --directory.");
-        result = await runtime.fleet.register(id!, values.directory, values.adapter);
+        result = await runtime.fleet.register(id!, values.directory, values.adapter,
+          values.parent === undefined && values.space === undefined ? undefined : {
+            ...(values.parent === undefined ? {} : { parentAddress: values.parent }),
+            ...(values.space === undefined ? {} : { spaceId: values.space }),
+          });
         break;
       case "fleet-status": result = await runtime.fleet.status(); break;
       case "fleet-pause": result = await runtime.fleet.pause(); break;
@@ -141,6 +160,7 @@ Sweep removal and uncertain recovery always require a human terminal.`);
         });
         break;
       case "viewer-status": result = await runtime.engine.refreshViewer(id!); break;
+      case "viewer-rebind": result = await runtime.engine.rebindViewer(id!, values["adopt-unowned"] ?? false); break;
       case "approve":
       case "deny": {
         const approval = (await runtime.approvals.list()).find((record) => record.action.id === id);

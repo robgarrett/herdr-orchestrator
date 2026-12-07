@@ -6,26 +6,35 @@ an interactive chat TUI, or a session resume.
 
 ## Request a viewer
 
-First inspect `herdr-app ls` and `hc get --json -- TERMINAL_ID` to identify the
-intended local space and, optionally, the main agent's terminal. Do not guess IDs
-or infer the parent from the MCP server's inherited environment.
+First inspect `herdr-app ls` and `hc get --json -- TERMINAL_ID` for the main
+agent's actual terminal. Register its known native session and explicit parent,
+then submit tasks with that same `coordinatorSessionId`. Never guess from focus
+or the MCP server's inherited environment.
 
 Through MCP:
 
 ```text
-coordinator_viewer_open({
-  taskId: "<existing task ID>",
-  spaceId: "<Herdr space ID>",
-  parentAddress: "<main agent's local t... address>"
+coordinator_fleet_register({
+  sessionId: "<your actual main native session ID>",
+  directory: "<main session's canonical directory>",
+  parentAddress: "<main agent's verified local t... address>"
 })
+
+// Pass coordinatorSessionId matching the registered main on coordinator_submit.
+// Once the native worker exists:
+coordinator_viewer_open({ taskId: "<owned task ID>" })
 ```
 
-`parentAddress` is optional. Without it the viewer gets its own tab in the
-explicit space. With it, the live parent's process identity is checked, and
-`hc run --parent ... --outlive-parent` records the presentation relationship.
-If the parent's `herdr.space` label exists, `spaceId` may be omitted and is
-inherited from that verified terminal. A missing label requires an explicit
-space; conflicting space/parent values are refused.
+Tasks snapshot their coordinator session, parent address, space and process
+fingerprint. Viewer requests inherit that context. Overrides must match it:
+there is no space-only orphan-tab fallback. The provider verifies the main
+session through native read-only attachment and the parent's keyed session
+record, root status, foreground process and terminal creation identity.
+
+Herdr's root status has no session ID. Multiple OpenCode records that make the
+active session ambiguous are refused, not guessed. A session switch within the
+same process is not proof of the old session. Normal title/status changes for
+the same session are allowed; process/space/creation changes require rebinding.
 
 In default **automatic mode**, the first call opens the verified viewer without
 an extra human approval. In `approvalMode:"manual"` it instead saves an independent
@@ -49,7 +58,7 @@ presentation operation.
 Equivalent operator commands:
 
 ```sh
-node src/cli/coordinator.ts viewer TASK_ID --space SPACE_ID --parent TERMINAL_ID --state .orchestrator/e2e.sqlite
+node src/cli/coordinator.ts viewer TASK_ID --state .orchestrator/e2e.sqlite
 # Inspect and approve REQUEST_ID, then:
 node src/cli/coordinator.ts viewer TASK_ID --state .orchestrator/e2e.sqlite
 node src/cli/coordinator.ts viewer-status TASK_ID --state .orchestrator/e2e.sqlite
@@ -58,6 +67,30 @@ node src/cli/coordinator.ts viewer-status TASK_ID --state .orchestrator/e2e.sqli
 No viewer opens automatically on submission, dispatch, or resume. Programmatic
 engines without an injected `SessionViewer` do not have presentation enabled.
 The standard runtime supplies the optional OpenCode/Herdr implementation.
+
+## Missing ownership and reconnects
+
+`task.viewerIssue` explains missing/stale ownership. A saved plan whose parent
+fails verification before launch can be `deferred`, proving no launch occurred.
+That differs from `uncertain`, where a real terminal might exist. Neither stops
+native work or changes slot reservations.
+
+Explicitly register the same main session with its new verified parent, then
+call `coordinator_viewer_rebind({taskId})`. First close/refresh any existing viewer
+and resolve pending/uncertain opens. Closed, denied or deferred plans can be
+rebound. Prior owner/viewer snapshots are retained; the next open creates a new
+plan and, in manual mode, a new approval.
+
+Legacy tasks without ownership are never adopted automatically. After inspecting
+their provenance, use
+`coordinator_viewer_rebind({taskId,adoptUnowned:true})` to bind one intentionally.
+Owned tasks cannot transfer to a different coordinator. CLI:
+`viewer-rebind TASK_ID [--adopt-unowned]`.
+
+Parent identity is rechecked immediately before launch, but Herdr and native
+session state are not an atomic transaction. A later user-driven session switch
+cannot move a terminal's fixed parent relationship. Refresh reports stale
+ownership; it never kills, moves or duplicates a viewer.
 
 After changing the MCP server's source, reconnect **this MCP server** through
 `/mcps` to load its new tool catalog. Do not restart the shared OpenCode service.

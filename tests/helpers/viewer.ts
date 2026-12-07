@@ -1,6 +1,13 @@
 import type { AgentSession } from "../../src/adapters/types.ts";
 import type { AgentTerminalTransport, OpenTerminalOptions, TerminalHandle, TerminalSnapshot } from "../../src/herdr/types.ts";
 import type { SessionViewer, ViewerPlan } from "../../src/herdr/viewer-types.ts";
+import type { CoordinatorOwner } from "../../src/coordinator/ownership.ts";
+
+export const fixtureOwner: CoordinatorOwner = {
+  id: "fixture-owner",
+  session: { adapterId: "opencode", sessionId: "ses_main", directory: "/example", connectionId: "fixture-connection" },
+  presentation: { parentAddress: "tparent", spaceId: "space-1", fingerprint: "fixture-parent" },
+};
 
 export class FakeViewerTransport implements AgentTerminalTransport {
   readonly opened: OpenTerminalOptions[] = [];
@@ -27,18 +34,24 @@ export function fakeViewer() {
   const state = {
     opened: 0, prepared: 0, found: undefined as TerminalHandle | undefined,
     failOpen: false, failFind: false,
+    failOwner: false,
     barrier: undefined as (() => Promise<void>) | undefined,
   };
   const provider: SessionViewer = {
     adapterId: "opencode",
+    async verifyOwner() {
+      if (state.failOwner) throw new Error("Parent needs rebinding.");
+    },
     async prepare(session: AgentSession, task, id, location) {
       state.prepared++;
       if (!location.spaceId) throw new Error("Space required.");
       return {
-        id, taskId: task.id, session,
+        id, taskId: task.id, session, ...(task.owner ? { owner: structuredClone(task.owner) } : {}),
         terminal: {
           name: "fixture-viewer", directory: session.directory,
-          argv: ["fixture-viewer", "--existing-session", session.sessionId], ...location,
+          argv: ["fixture-viewer", "--existing-session", session.sessionId],
+          ...(location.spaceId ? { spaceId: location.spaceId } : {}),
+          ...(location.parentAddress ? { parentAddress: location.parentAddress } : {}),
           labels: { "orchestrator.viewer": id },
         },
       };

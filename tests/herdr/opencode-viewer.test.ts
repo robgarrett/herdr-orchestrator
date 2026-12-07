@@ -1,25 +1,55 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { OpenCodeHerdrViewer } from "../../src/herdr/opencode-viewer.ts";
-import { getOnlyFetch } from "../../src/herdr/opencode-reader.ts";
+import { OpenCodeHerdrViewer } from "../../src/adapters/opencode/herdr/opencode-viewer.ts";
+import { getOnlyFetch } from "../../src/herdr/session-reader.ts";
 import { renderSessionViewer, safeTerminalText, statusReport, viewerTitleReport } from "../../src/herdr/viewer-renderer.ts";
 import { harness, SESSION_ID } from "../helpers/opencode.ts";
 import { FakeViewerTransport } from "../helpers/viewer.ts";
 import type { AgentEvent } from "../../src/adapters/types.ts";
+import { createHash } from "node:crypto";
+import type { TerminalSnapshot } from "../../src/herdr/types.ts";
+import { parentFingerprint } from "../../src/herdr/parent-context.ts";
 
 const VIEWER_ID = "11111111-1111-4111-8111-111111111111";
+const parent: TerminalSnapshot = {
+  address: "tparent", state: "live", argv: ["main-agent"], createdAtMs: 1000,
+  labels: { "herdr.space": "space-1" }, foreground: { pid: 456, argv: ["main-agent"] },
+  status: { app: "opencode", state: "idle", title: "Coordinator" },
+  records: { ses_main: { app: "opencode", state: "idle", title: "Coordinator" } },
+};
+const task = {
+  id: "task", title: "Task", owner: {
+    id: "owner-main",
+    session: {
+      adapterId: "opencode", sessionId: "ses_main", directory: "/example",
+      connectionId: `opencode:${createHash("sha256").update("http://127.0.0.1:4096").digest("hex")}`,
+    },
+    presentation: { parentAddress: "tparent", spaceId: "space-1", fingerprint: parentFingerprint(parent) },
+  },
+};
+
+function viewerFor(h: ReturnType<typeof harness>, transport: FakeViewerTransport) {
+  if (!transport.terminals.some((terminal) => terminal.address === parent.address)) transport.terminals.push(structuredClone(parent));
+  return new OpenCodeHerdrViewer({
+    transport,
+    reader: {
+      attachSession: (id, directory) => id === "ses_main"
+        ? Promise.resolve({ ...task.owner.session, directory }) : h.adapter.attachSession(id, directory),
+    },
+  });
+}
 
 test("viewer preparation is read-only and opening only launches the dedicated viewer, not the native CLI", async () => {
   const h = harness();
   const transport = new FakeViewerTransport();
-  const viewer = new OpenCodeHerdrViewer({ reader: h.adapter, transport });
+  const viewer = viewerFor(h, transport);
   assert.equal(h.calls.length, 0);
   const session = await h.attach();
-  const plan = await viewer.prepare(session, { id: "task", title: "Task" }, VIEWER_ID, { spaceId: "space-1" });
+  const plan = await viewer.prepare(session, task, VIEWER_ID, {});
   assert.equal(transport.opened.length, 0);
   assert.ok(h.calls.every((call) => call.method === "GET"));
   assert.equal(plan.terminal.argv[0], process.execPath);
-  assert.ok(plan.terminal.argv[1]?.endsWith("/src/herdr/opencode-viewer-cli.ts"));
+  assert.ok(plan.terminal.argv[1]?.endsWith("/src/adapters/opencode/herdr/opencode-viewer-cli.ts"));
   assert.ok(plan.terminal.argv.includes(`--session=${SESSION_ID}`));
   assert.equal(plan.terminal.labels?.["orchestrator.connection"], session.connectionId);
   await viewer.open(plan);
@@ -28,21 +58,50 @@ test("viewer preparation is read-only and opening only launches the dedicated vi
   assert.ok(h.calls.every((call) => call.method === "GET"));
 });
 
+test("saved legacy viewer plans remain inspectable but cannot relaunch obsolete entrypoints", async () => {
+  const h = harness();
+  const transport = new FakeViewerTransport();
+  const viewer = viewerFor(h, transport);
+  const plan = await viewer.prepare(await h.attach(), task, VIEWER_ID, {});
+  const legacy = { ...plan, terminal: {
+    ...plan.terminal, argv: plan.terminal.argv.map((arg, index) => index === 1
+      ? arg.replace("/adapters/opencode/herdr/", "/herdr/") : arg),
+  } };
+  const handle = await transport.openTerminal(legacy.terminal); // Synthetic terminal, no process launched.
+  assert.deepEqual(await viewer.find(legacy, handle), handle);
+  await assert.rejects(() => viewer.open(legacy), /not the approved/);
+  assert.equal(transport.opened.length, 1);
+});
+
+test("an OpenCode worker can nest under a separately verified coordinator product", async () => {
+  const h = harness();
+  const transport = new FakeViewerTransport();
+  const owner = { ...task.owner, session: {
+    adapterId: "fixture", sessionId: "fixture-main", directory: "/example", connectionId: "fixture-server",
+  } };
+  let checks = 0;
+  const viewer = new OpenCodeHerdrViewer({
+    transport, reader: h.adapter,
+    verifyOwner: async (actual) => { assert.deepEqual(actual, owner); checks++; },
+  });
+  const plan = await viewer.prepare(await h.attach(), { ...task, owner }, VIEWER_ID, {});
+  await viewer.open(plan);
+  assert.equal(transport.opened[0]?.parentAddress, "tparent");
+  assert.equal(checks, 3);
+});
+
 test("explicit parent is verified and supplies its space; a changed parent is refused", async () => {
   const h = harness();
   const transport = new FakeViewerTransport();
-  transport.terminals.push({
-    address: "tparent", state: "live", argv: ["main-agent"], labels: { "herdr.space": "space-1" },
-    foreground: { pid: 456, argv: ["main-agent"] },
-  });
-  const viewer = new OpenCodeHerdrViewer({ reader: h.adapter, transport });
+  transport.terminals.push(structuredClone(parent));
+  const viewer = viewerFor(h, transport);
   const session = await h.attach();
-  const plan = await viewer.prepare(session, { id: "task", title: "Task" }, VIEWER_ID, { parentAddress: "tparent" });
+  const plan = await viewer.prepare(session, task, VIEWER_ID, { parentAddress: "tparent" });
   const original = transport.terminals[0]!;
   assert.equal(plan.terminal.spaceId, "space-1");
   assert.equal(plan.terminal.parentAddress, "tparent");
   transport.terminals[0] = { ...transport.terminals[0]!, foreground: { pid: 999, argv: ["other-agent"] } };
-  await assert.rejects(() => viewer.open(plan), /Parent terminal identity/);
+  await assert.rejects(() => viewer.open(plan), /Parent needs rebinding/);
   assert.equal(transport.opened.length, 0);
   transport.terminals[0] = original;
   await viewer.open(plan);
@@ -55,10 +114,10 @@ test("explicit parent is verified and supplies its space; a changed parent is re
 test("viewer refuses missing sessions, moved directories, wrong authorities, and unspecified locations", async () => {
   const h = harness();
   const transport = new FakeViewerTransport();
-  const viewer = new OpenCodeHerdrViewer({ reader: h.adapter, transport });
+  const viewer = viewerFor(h, transport);
   const session = await h.attach();
-  await assert.rejects(() => viewer.prepare(session, { id: "task", title: "Task" }, VIEWER_ID, {}), /space ID/);
-  const plan = await viewer.prepare(session, { id: "task", title: "Task" }, VIEWER_ID, { spaceId: "space-1" });
+  await assert.rejects(() => viewer.prepare(session, { id: "task", title: "Task" }, VIEWER_ID, {}), /Parent needs rebinding/);
+  const plan = await viewer.prepare(session, task, VIEWER_ID, { spaceId: "space-1" });
   h.state.getFailure = { status: 404, tag: "SessionNotFoundError" };
   await assert.rejects(() => viewer.open(plan));
   h.state.getFailure = undefined;
@@ -67,7 +126,7 @@ test("viewer refuses missing sessions, moved directories, wrong authorities, and
   h.state.info.location.directory = "/example";
   await assert.rejects(() => viewer.prepare(
     { ...session, connectionId: `opencode:${"0".repeat(64)}` },
-    { id: "task", title: "Task" }, VIEWER_ID, { spaceId: "space-1" },
+    task, VIEWER_ID, { spaceId: "space-1" },
   ), /different server/);
   assert.equal(transport.opened.length, 0);
   assert.ok(h.calls.every((call) => call.method === "GET"));
@@ -76,14 +135,14 @@ test("viewer refuses missing sessions, moved directories, wrong authorities, and
 test("tampered commands and conflicting viewer bindings are refused instead of launching another terminal", async () => {
   const h = harness();
   const transport = new FakeViewerTransport();
-  const viewer = new OpenCodeHerdrViewer({ reader: h.adapter, transport });
-  const plan = await viewer.prepare(await h.attach(), { id: "task", title: "Task" }, VIEWER_ID, { spaceId: "space-1" });
+  const viewer = viewerFor(h, transport);
+  const plan = await viewer.prepare(await h.attach(), task, VIEWER_ID, { spaceId: "space-1" });
   await assert.rejects(() => viewer.open({ ...plan, terminal: { ...plan.terminal, argv: ["opencode", "--prompt=No"] } }), /viewer command/);
   await viewer.open(plan);
-  transport.terminals[0] = { ...transport.terminals[0]!, foreground: { pid: 456, argv: ["shell"] } };
+  transport.terminals[1] = { ...transport.terminals[1]!, foreground: { pid: 456, argv: ["shell"] } };
   await assert.rejects(() => viewer.open(plan), /identity changed/);
   assert.equal(transport.opened.length, 1);
-  transport.terminals.push({ ...transport.terminals[0]!, address: "tv2" });
+  transport.terminals.push({ ...transport.terminals[1]!, address: "tv2" });
   await assert.rejects(() => viewer.find(plan), /Multiple terminals/);
 });
 
@@ -149,7 +208,7 @@ test("disconnecting the viewer cancels only the event subscription and preserves
 
 test("transcript text cannot inject terminal controls; unknown state is never reported as idle", () => {
   assert.equal(safeTerminalText("Text\x1b]7501;state=idle\x07\r\nNext"), "Text]7501;state=idle\nNext");
-  const report = statusReport({ state: "unknown", message: "Not verified\x1b\x07" }, "Title\x1b]0;spoof\x07");
+  const report = statusReport({ state: "unknown", message: "Not verified\x1b\x07" }, "Title\x1b]0;spoof\x07", "opencode");
   assert.match(report, /^\x1b\]7501;state=blocked:app=opencode:/);
   assert.ok(report.endsWith("\x1b\\"));
   assert.ok(!report.includes("spoof\x07"));
@@ -159,7 +218,7 @@ test("transcript text cannot inject terminal controls; unknown state is never re
 test("viewer terminal titles are readable, bounded, and cannot inject terminal commands", () => {
   assert.equal(viewerTitleReport("Layout Designer"), "\x1b]2;[viewer] Layout Designer\x1b\\");
   assert.equal(viewerTitleReport("  Runtime\n Engineer\t "), "\x1b]2;[viewer] Runtime Engineer\x1b\\");
-  assert.equal(viewerTitleReport(" \t\n"), "\x1b]2;[viewer] OpenCode session\x1b\\");
+  assert.equal(viewerTitleReport(" \t\n"), "\x1b]2;[viewer] Agent session\x1b\\");
   const malicious = "Name\x07\x1b\\\x1b]2;spoof\x07\r\n\u202e";
   const title = viewerTitleReport(malicious);
   assert.equal((title.match(/\x1b/g) ?? []).length, 2);

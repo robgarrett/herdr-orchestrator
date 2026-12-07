@@ -16,9 +16,10 @@ test("release inventory includes the complete public workflow but excludes local
   const names = files.map((file) => file.path);
   for (const expected of [
     "LICENSE", "NOTICE.md", "SETUP.md", "PUBLISHING.md", "package-lock.json", "gulpfile.mjs",
-    "examples/orchestrator.json", "herdr/RECIPE.md", "herdr/layouts/orchestration.json",
-    "src/mcp/index.ts", "src/herdr/opencode-viewer-cli.ts", "scripts/install.ts",
+    "examples/orchestrator.json", "examples/orchestrator.jsonc", "herdr/RECIPE.md", "herdr/layouts/orchestration.json",
+    "src/mcp/index.ts", "src/adapters/opencode/herdr/opencode-viewer-cli.ts", "scripts/install.ts",
     "bin/herdr-orchestrator-mcp.js",
+    "herdr/mods/orchestration-tabs/main.js", "herdr/mods/orchestration-new-menu/choices.js",
     "skills/herdr-orchestrator/SKILL.md", "skills/herdr-orchestrator/references/workflows.md",
   ]) assert.ok(names.includes(expected), expected);
   assert.ok(names.filter((path) => path.startsWith("herdr/mods/") && path.endsWith("/LICENSE")).length === 3);

@@ -9,7 +9,7 @@ try {
     options: { config: { type: "string" }, state: { type: "string" }, help: { type: "boolean", short: "h" } },
   });
   if (values.help) {
-    console.log("Usage: node src/mcp/index.ts [--config PATH] [--state PATH]\nLocal stdio MCP tools with optional registered fleet watching. Native OpenCode permissions remain authoritative.");
+    console.log("Usage: node src/mcp/index.ts [--config PATH] [--state PATH]\nLocal stdio MCP tools with optional registered fleet watching. Native agent permissions remain authoritative.");
   } else {
     const runtime = await createCoordinatorRuntime({
       ...(values.config === undefined ? {} : { configPath: values.config }),

@@ -5,6 +5,8 @@ import type { CoordinatorStateStore } from "../state/types.ts";
 import type { SessionPolicy } from "../coordinator/session-policy.ts";
 import type { ApprovalGate, ActionRequest } from "../coordinator/approval.ts";
 import type { FleetRecord } from "./types.ts";
+import type { ParentContextResolver } from "../herdr/parent-context.ts";
+import type { ViewerLocation } from "../herdr/viewer-types.ts";
 
 export class FleetManager {
   private readonly engine: CoordinatorEngine;
@@ -12,16 +14,19 @@ export class FleetManager {
   private readonly policy: SessionPolicy;
   private readonly gate: ApprovalGate;
   private readonly domain: string;
+  private readonly parents: ParentContextResolver | undefined;
 
   constructor(options: {
     engine: CoordinatorEngine; store: CoordinatorStateStore; policy: SessionPolicy;
     approvals: ApprovalGate; domain: string;
+    parents?: ParentContextResolver;
   }) {
     this.engine = options.engine;
     this.store = options.store;
     this.policy = options.policy;
     this.gate = options.approvals;
     this.domain = options.domain;
+    this.parents = options.parents;
   }
 
   status(): Promise<FleetRecord | undefined> {
@@ -29,13 +34,16 @@ export class FleetManager {
   }
 
   /** Explicitly bind a known existing coordinator session; never create one or guess from focus. */
-  async register(sessionId: string, directory: string, adapterId = "opencode"): Promise<FleetRecord> {
+  async register(sessionId: string, directory: string, adapterId = this.policy.defaultAdapterId, location?: ViewerLocation): Promise<FleetRecord> {
+    const before = await this.status();
     const adapter = this.policy.resolveSession({ adapterId, sessionId, directory });
     if (!adapter.attachSession) throw new CoordinatorError("Adapter cannot verify an existing coordinator session.");
     const target = await adapter.attachSession(sessionId, directory);
     if (target.sessionId !== sessionId || target.directory !== directory || target.adapterId !== adapterId) {
       throw new CoordinatorError("Coordinator session identity did not match.");
     }
+    const presentation = location ? await this.parents?.bind(target, location) : before?.owner?.presentation;
+    if (location && !presentation) throw new CoordinatorError("No verified parent resolver is available.");
     return this.store.transaction((tx) => {
       if (tx.listTasks().some((task) => task.session?.adapterId === target.adapterId
         && task.session.sessionId === target.sessionId && task.session.connectionId === target.connectionId)) {
@@ -45,11 +53,17 @@ export class FleetManager {
       if (old && JSON.stringify(old.target) !== JSON.stringify(target)) {
         throw new CoordinatorError("Fleet already has a coordinator target. Disable and explicitly migrate its state before rebinding.");
       }
+      if (JSON.stringify(old?.owner) !== JSON.stringify(before?.owner)) throw new CoordinatorError("Coordinator binding changed; inspect and register again.");
+      const owner = {
+        id: old?.owner?.id ?? randomUUID(), session: target,
+        ...(presentation ? { presentation } : {}),
+      };
       const record: FleetRecord = old ? { ...old, enabled: true } : {
         domain: this.domain, target, enabled: true, observed: {}, pending: [],
       };
-      tx.saveFleet(record);
-      return record;
+      const bound = { ...record, owner };
+      tx.saveFleet(bound);
+      return bound;
     });
   }
 

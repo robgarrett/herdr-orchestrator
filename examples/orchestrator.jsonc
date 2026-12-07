@@ -1,0 +1,22 @@
+{
+  "defaultAdapter": "opencode",
+  "allowedAdapters": ["opencode"],
+  "allowModelOverrides": true,
+  "adapters": {
+    "opencode": {
+      // Omit model to use OpenCode's native default.
+      // Uncomment model and replace the placeholders to set a worker default.
+      // "model": {
+      //   "modelId": "<provider>/<model>",
+      //   "variant": "<optional native variant>"
+      // }
+      // variant is optional; omit it to use the model's default variant.
+    }
+  },
+  "coordinator": {
+    "domain": "default",
+    "maxWorkingDelegates": 3,
+    "approvalMode": "automatic",
+    "watchIntervalMs": 2000
+  }
+}

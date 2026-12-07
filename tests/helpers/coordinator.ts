@@ -7,6 +7,7 @@ import type { ApprovalGate } from "../../src/coordinator/approval.ts";
 import { MemoryStateStore } from "../../src/state/memory-store.ts";
 import type { CoordinatorStateStore } from "../../src/state/types.ts";
 import type { SessionViewer } from "../../src/herdr/viewer-types.ts";
+import { fixtureOwner } from "./viewer.ts";
 
 export const fixedTime = "2026-12-04T12:00:00.000Z";
 export const approveAll: ApprovalGate = {
@@ -80,6 +81,12 @@ export function coordinatorHarness(options: {
     now: options.now ?? (() => fixedTime),
     ...(options.viewer === undefined ? {} : { viewer: options.viewer }),
   });
-  const submit = (title = "Fixture task") => engine.submit({ directory: "/example", title, brief: "Synthetic brief; never launch a model." });
+  const submit = async (title = "Fixture task") => {
+    const task = await engine.submit({ directory: "/example", title, brief: "Synthetic brief; never launch a model." });
+    if (!options.viewer) return task;
+    const owned = { ...task, owner: structuredClone(fixtureOwner) };
+    await store.saveTask(owned);
+    return owned;
+  };
   return { engine, store, state, calls, submit, registry, config };
 }

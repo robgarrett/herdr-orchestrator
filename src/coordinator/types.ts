@@ -5,6 +5,7 @@ import type { ViewerPlan } from "../herdr/viewer-types.ts";
 import type { TerminalHandle } from "../herdr/types.ts";
 import type { PromptReceipt } from "../adapters/types.ts";
 import type { ManagedWorktree } from "../workspace/git-worktrees.ts";
+import type { CoordinatorOwner } from "./ownership.ts";
 
 export type TaskStatus =
   | "queued"
@@ -24,7 +25,7 @@ export interface TaskOperation {
 export interface TaskViewer {
   readonly plan: ViewerPlan;
   readonly action: ActionRequest;
-  readonly phase: "approval" | "opening" | "open" | "uncertain" | "denied" | "closed";
+  readonly phase: "approval" | "opening" | "open" | "uncertain" | "denied" | "closed" | "deferred";
   readonly terminal?: TerminalHandle;
   readonly issue?: string;
 }
@@ -57,6 +58,11 @@ export interface Task {
   readonly turn?: number;
   readonly previousBriefs?: readonly string[];
   readonly interruptRequested?: boolean;
+  readonly owner?: CoordinatorOwner;
+  readonly previousOwners?: readonly CoordinatorOwner[];
+  /** Presentation-only failure; never changes execution status or worker reservation. */
+  readonly viewerIssue?: string;
+  readonly previousViewers?: readonly TaskViewer[];
 }
 
 export interface CoordinatorOptions {
