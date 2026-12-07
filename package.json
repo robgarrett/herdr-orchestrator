@@ -1,6 +1,6 @@
 {
   "name": "@robgarrett/herdr-orchestrator",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "license": "MIT",
   "description": "Agent-independent coordination with pluggable coding-agent adapters and Herdr terminals.",
   "type": "module",
