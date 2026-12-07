@@ -1,24 +1,38 @@
 {
-  "name": "herdr-orchestrator",
-  "version": "0.2.0",
-  "private": true,
+  "name": "@robgarrett/herdr-orchestrator",
+  "version": "0.2.1",
   "license": "MIT",
   "description": "Agent-independent coordination with pluggable coding-agent adapters and Herdr terminals.",
   "type": "module",
   "engines": {
     "node": ">=24"
   },
+  "publishConfig": {
+    "access": "public"
+  },
+  "bin": {
+    "herdr-orchestrator-mcp": "./bin/herdr-orchestrator-mcp.js",
+    "herdr-orchestrator": "./bin/herdr-orchestrator.js",
+    "herdr-orchestrator-setup": "./bin/herdr-orchestrator-setup.js"
+  },
+  "files": [
+    "bin/",
+    "build/npm/",
+    "examples/",
+    "herdr/",
+    "skills/",
+    "LICENSE",
+    "NOTICE.md",
+    "README.md",
+    "SETUP.md",
+    "PUBLISHING.md"
+  ],
   "scripts": {
-    "start": "node src/cli/index.ts",
-    "coordinator": "node src/cli/coordinator.ts",
-    "mcp": "node src/mcp/index.ts",
-    "setup:preview": "node scripts/install.ts",
-    "setup:apply": "node scripts/install.ts --apply",
-    "package:release": "node scripts/package-release.ts",
-    "release:check": "node scripts/package-release.ts --check",
-    "typecheck": "tsc --noEmit",
-    "test": "node --test \"tests/**/*.test.ts\"",
-    "check": "npm run typecheck && npm test"
+    "build": "gulp build",
+    "test": "gulp test",
+    "package": "gulp package",
+    "deploy": "gulp deploy",
+    "clean": "gulp clean"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",
@@ -26,6 +40,7 @@
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
+    "gulp": "^5.0.1",
     "typescript": "^5.9.3"
   }
 }

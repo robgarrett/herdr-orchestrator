@@ -75,8 +75,8 @@ separate `workspace.create` request in manual mode.
 3. In a separate human terminal, from this repository:
 
    ```sh
-   npm run coordinator -- approvals
-   npm run coordinator -- approve REQUEST_ID
+    node src/cli/coordinator.ts approvals
+    node src/cli/coordinator.ts approve REQUEST_ID
    ```
 
    Inspect the exact directory, adapter, model, instructions, and other inputs.
@@ -251,7 +251,7 @@ assumptions. This is a local coordinator, not a distributed lock on native agent
 
 ## Verification
 
-Run `npm run check`. Tests use fake adapters, injected transports, temporary
+Run `npm run build && npm run test`. Tests use fake adapters, injected transports, temporary
 SQLite databases, and MCP in-memory/stdio clients. They cover separate
 approvals, denied/pending/expired actions, exact input matching, slot limits,
 duplicate dispatches, crash recovery, persisted decisions, private-file creation,

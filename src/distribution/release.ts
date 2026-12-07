@@ -23,7 +23,7 @@ export async function inspectRelease(root: string): Promise<ReleaseInspection> {
     return file.data.toString("utf8");
   };
   const pkg = JSON.parse(text("package.json")) as { name: string; version: string; license?: string };
-  if (pkg.name !== "herdr-orchestrator" || !/^\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?$/.test(pkg.version) || pkg.license !== "MIT") {
+  if (pkg.name !== "@robgarrett/herdr-orchestrator" || !/^\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?$/.test(pkg.version) || pkg.license !== "MIT") {
     throw new Error("Release requires the expected package name, a safe version, and MIT license metadata.");
   }
   if (!text("LICENSE").startsWith("MIT License")) throw new Error("Missing root MIT license.");
@@ -47,7 +47,7 @@ export async function inspectRelease(root: string): Promise<ReleaseInspection> {
 export async function buildRelease(root: string, outputDirectory: string) {
   const inspected = await inspectRelease(root);
   const output = resolve(outputDirectory);
-  const name = `${inspected.name}-${inspected.version}`;
+  const name = `herdr-orchestrator-${inspected.version}`;
   const directory = join(output, name);
   const archive = join(output, `${name}.tar.gz`);
   const checksum = `${archive}.sha256`;

@@ -36,8 +36,8 @@ change task execution status or reserve a worker slot.
 For **manual mode only**, in your human terminal, from the repository:
 
 ```sh
-npm run coordinator -- approvals --state .orchestrator/e2e.sqlite
-npm run coordinator -- approve REQUEST_ID --state .orchestrator/e2e.sqlite
+node src/cli/coordinator.ts approvals --state .orchestrator/e2e.sqlite
+node src/cli/coordinator.ts approve REQUEST_ID --state .orchestrator/e2e.sqlite
 ```
 
 Use the host's actual `--state`/`--config` values; the example above uses the
@@ -49,10 +49,10 @@ presentation operation.
 Equivalent operator commands:
 
 ```sh
-npm run coordinator -- viewer TASK_ID --space SPACE_ID --parent TERMINAL_ID --state .orchestrator/e2e.sqlite
+node src/cli/coordinator.ts viewer TASK_ID --space SPACE_ID --parent TERMINAL_ID --state .orchestrator/e2e.sqlite
 # Inspect and approve REQUEST_ID, then:
-npm run coordinator -- viewer TASK_ID --state .orchestrator/e2e.sqlite
-npm run coordinator -- viewer-status TASK_ID --state .orchestrator/e2e.sqlite
+node src/cli/coordinator.ts viewer TASK_ID --state .orchestrator/e2e.sqlite
+node src/cli/coordinator.ts viewer-status TASK_ID --state .orchestrator/e2e.sqlite
 ```
 
 No viewer opens automatically on submission, dispatch, or resume. Programmatic
@@ -124,7 +124,7 @@ a duplicate.
 
 ## Tests and remaining verification
 
-`npm run check` uses synthetic adapters/readers, fake Herdr transports, temporary
+`npm run build && npm run test` uses synthetic adapters/readers, fake Herdr transports, temporary
 SQLite state, and MCP clients. It covers independent approvals, exact targets,
 GET-only access, close/cancellation isolation, duplicate requests, uncertain
 launches, parent/session changes, and terminal-control sanitization.

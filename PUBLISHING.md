@@ -1,15 +1,66 @@
 # Packaging and publishing
 
-This is a combined source distribution: visual layout/mods, orchestrator,
-consumer installer, operational skill, and documentation. It is **not** an npm
-publication; `package.json` remains private. Packaging does not create a Git
-repository, commit, push, create a GitHub release, or upload anything.
+Two local artifacts are available: a combined source release and an installable
+npm tarball. Both include the visual layout/mods, orchestrator, consumer
+installer, operational skill, and documentation. Neither packaging command
+commits, tags, pushes, publishes to npm, or uploads anything.
+
+## Installable npm tarball
+
+```sh
+npm run build
+npm run test
+npx gulp packageCheck     # clean, build, then inspect the inventory; no tarball
+npm run package           # creates dist/npm/robgarrett-herdr-orchestrator-VERSION.tgz
+```
+
+`build` runs `clean` before compiling; `test` and `package` each run `build`.
+`deploy` runs `package` before publishing. Running any of these tasks removes
+the existing `build/` and `dist/` first, including previous release artifacts.
+`package` and `deploy` do not run tests; run `npm run test` separately before
+deploying.
+
+`npm run clean` removes all of `build/` and `dist/`, including npm
+tarballs, source-release trees, archives, and checksums. Review anything
+retained there before running it; package again before deploying after a clean.
+
+`package.json` has a narrow `files` list. The Gulp package task stages that
+inventory with `npm/README.md` as the tarball's root `README.md`; the repository
+README stays unchanged. The npm README links its image to GitHub rather than
+relying on npm to serve a relative PNG. Inspect the dry-run inventory before
+sharing: it includes compiled JavaScript and the installer assets, but excludes
+tests, local configuration, state, dependencies, and the source-release
+archives. npm installs the pinned runtime dependencies when
+installing the tarball; no clone or separate `npm ci` is required. A local
+consumer can install the reviewed artifact with
+`npm install -g /absolute/path/dist/npm/robgarrett-herdr-orchestrator-VERSION.tgz`, then run
+`herdr-orchestrator-setup` to preview the installation. This installer still
+requires an interactive human confirmation for `--apply`, never overwrites
+existing targets, and generates (but does not merge) the MCP configuration.
+
+The package exposes `herdr-orchestrator-mcp` (stdio server),
+`herdr-orchestrator` (operator CLI), and `herdr-orchestrator-setup` (installer).
+Its generated MCP fragment points to the installed package's executable file
+using an absolute Node command, not to the source checkout. Keep the global
+package installed while its MCP connection is configured.
+
+To publish publicly, first check ownership of the chosen npm package name and
+review the packed files, version, README and licenses. `npm run deploy` prompts
+you in your own terminal to type `@robgarrett/herdr-orchestrator@VERSION` before
+it cleans, builds, packages, and publishes the fresh tarball to npmjs. For
+intentional noninteractive publication, set
+`HERDR_PUBLISH_CONFIRMED=@robgarrett/herdr-orchestrator@VERSION` instead.
+This guard is not a substitute for reviewing the package and authenticating
+with npm. Deploy removes prior local package artifacts before creating a fresh
+one; inspect the package inventory in advance.
+Do not embed credentials or put a tarball in Git history. Link new consumers to the
+`SETUP.md` at the matching immutable Git tag and pin the npm version. A
+versioned GitHub Release can carry release notes and checksums separately.
 
 ## Build and inspect
 
 ```sh
-npm run check
-npm run package:release
+npx gulp release
 ```
 
 Outputs under `dist/`:
@@ -23,7 +74,7 @@ content hashes. Existing outputs are refused. For another build, use a fresh
 `--output` directory rather than deleting/overwriting a previous artifact blindly:
 
 ```sh
-npm run package:release -- --output /absolute/new-output-directory
+node scripts/package-release.ts --output /absolute/new-output-directory
 ```
 
 Packaging uses an explicit public-source/assets allowlist. It excludes local
@@ -73,7 +124,7 @@ names, machine names, local path, and conversation text; inclusion in this local
 project is not permission to upload it. Then run:
 
 ```sh
-npm run release:check
+npx gulp releaseCheck
 ```
 
 This is a **read-only gallery readiness check** and exits nonzero if the

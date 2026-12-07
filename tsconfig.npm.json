@@ -1,0 +1,11 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "rootDir": ".",
+    "outDir": "build/npm",
+    "rewriteRelativeImportExtensions": true
+  },
+  "include": ["src/**/*.ts", "scripts/install.ts"],
+  "exclude": ["tests", "build", "node_modules"]
+}

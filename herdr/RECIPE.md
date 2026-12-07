@@ -7,9 +7,9 @@ terminal panes, and optional Files and Changes panel. Colors follow the active
 theme, and OpenCode keeps its standard program icon.
 
 This recipe describes the visual layout/mods in this project's `herdr/` folder.
-The full repository also includes a Node.js orchestrator, safe installer, and
-agent skill; see [the full setup guide](../SETUP.md). A gallery import does not
-automatically install that backend.
+The `@robgarrett/herdr-orchestrator` npm package also includes the Node.js
+orchestrator, installer, and agent skill; see [the full setup guide](../SETUP.md).
+A gallery import does not automatically install that backend.
 
 ![Orchestration with three subagent viewers nested beneath the main OpenCode agent](preview.png)
 
@@ -214,7 +214,7 @@ in this project's source snapshot.
 
 ## Watch out
 
-- The visual package does not itself execute a coordinator. The repository's
+- The visual layout does not itself execute a coordinator. The npm package's
   separate backend supplies automatic routine lifecycle policy, persistent
   task/fleet state, registered-main-session wakeups, isolated worktrees, optional
   viewers, and human-confirmed safe sweep. Native permission-response bridges,
@@ -242,20 +242,21 @@ in this project's source snapshot.
   normally `~/.config/herdr-app`, preserving their relative paths. Do not
   replace an existing destination without reviewing it and getting approval.
   Do not copy user settings, shared state, or generated editor definitions.
-- Saving source files in this repository does not update the installed copy.
-  The app loads its own configuration folder unless explicitly configured
-  otherwise. Do not point its home at this source tree casually: Herdr writes
-  generated files and runtime state into its home.
+- Updating the npm package does not update an already installed Herdr layout
+  or mods. The app loads its own configuration folder; review changes before
+  replacing any installed visual files.
 
 ## Offer the complete workflow
 
 When a person asks to install this layout, offer **visual-only** or **full
 workflow** setup. The full workflow includes these mods, the Node.js
-orchestrator, and `skills/herdr-orchestrator/SKILL.md` from the same repository
-tag/commit. If only this `herdr/` folder was fetched, obtain the repository root
-at that same reviewed ref before following [SETUP.md](../SETUP.md).
+orchestrator, and the agent skill from a reviewed version of the
+`@robgarrett/herdr-orchestrator` npm package. Follow [SETUP.md](../SETUP.md);
+if the gallery already installed the visuals, preview
+`herdr-orchestrator-setup --orchestrator --skill` so the installer does not
+conflict with the existing layout and mods.
 
-Explain each component and ask before installing dependencies or changing
+Explain each component and ask before installing the npm package or changing
 configuration. The installer previews exact paths, refuses existing destinations,
 and generates a consumer-local MCP fragment rather than overwriting OpenCode
 config. Do not run unreviewed remote scripts, install a background service, merge
@@ -273,12 +274,13 @@ repository topic, included preview image, and pre-publication privacy review.
 
 ## Done when
 
-- Each custom mod passes its check against the installed Herdr runtime:
+- Each custom mod passes its check against the installed Herdr runtime
+  (substitute the actual Herdr app home if different):
 
   ```sh
-  herdr-app check herdr/mods/orchestration-topbar
-  herdr-app check herdr/mods/orchestration-spaces
-  herdr-app check herdr/mods/orchestration-agents
+  herdr-app check ~/.config/herdr-app/mods/orchestration-topbar
+  herdr-app check ~/.config/herdr-app/mods/orchestration-spaces
+  herdr-app check ~/.config/herdr-app/mods/orchestration-agents
   ```
 
 - After installing the files and selecting

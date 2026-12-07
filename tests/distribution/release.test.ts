@@ -15,9 +15,10 @@ test("release inventory includes the complete public workflow but excludes local
   const files = await releaseFiles(root);
   const names = files.map((file) => file.path);
   for (const expected of [
-    "LICENSE", "NOTICE.md", "SETUP.md", "PUBLISHING.md", "package-lock.json",
+    "LICENSE", "NOTICE.md", "SETUP.md", "PUBLISHING.md", "package-lock.json", "gulpfile.mjs",
     "examples/orchestrator.json", "herdr/RECIPE.md", "herdr/layouts/orchestration.json",
     "src/mcp/index.ts", "src/herdr/opencode-viewer-cli.ts", "scripts/install.ts",
+    "bin/herdr-orchestrator-mcp.js",
     "skills/herdr-orchestrator/SKILL.md", "skills/herdr-orchestrator/references/workflows.md",
   ]) assert.ok(names.includes(expected), expected);
   assert.ok(names.filter((path) => path.startsWith("herdr/mods/") && path.endsWith("/LICENSE")).length === 3);
@@ -57,6 +58,7 @@ test("combined archive is independently inspectable, includes matching content h
 
 test("gallery readiness is explicit and the read-only check reports an absent preview/link", async () => {
   const inspected = await inspectRelease(root);
+  assert.equal(inspected.name, "@robgarrett/herdr-orchestrator");
   const exec = promisify(execFile);
   if (!inspected.galleryReady) {
     assert.match(inspected.warnings.join(" "), /preview.png/);

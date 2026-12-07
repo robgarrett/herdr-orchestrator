@@ -1,6 +1,7 @@
 import { parseArgs } from "node:util";
 import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
+import { existsSync } from "node:fs";
 import { applyInstallation, describeInstallation, planInstallation } from "../src/distribution/install.ts";
 import type { InstallComponent } from "../src/distribution/install.ts";
 
@@ -21,8 +22,11 @@ Default: preview all components. Component flags select only those components.
 Does not fetch dependencies, merge config, switch layouts, start services, or delete files.`);
   } else {
     const selected = (["layout", "orchestrator", "skill"] as const).filter((name) => values[name]) as InstallComponent[];
+    const sourceRoot = new URL("../", import.meta.url);
+    const root = existsSync(new URL("package.json", sourceRoot))
+      ? sourceRoot : new URL("../../../", import.meta.url);
     const plan = await planInstallation({
-      root: fileURLToPath(new URL("../", import.meta.url)),
+      root: fileURLToPath(root),
       ...(selected.length ? { components: selected } : {}),
       ...(values["herdr-home"] === undefined ? {} : { herdrHome: values["herdr-home"] }),
       ...(values["skill-root"] === undefined ? {} : { skillRoot: values["skill-root"] }),

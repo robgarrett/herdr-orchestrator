@@ -22,8 +22,10 @@ export const HERDR_FILES = [
 
 const ROOT_FILES = [
   "LICENSE", "NOTICE.md", "README.md", "SETUP.md", "PUBLISHING.md",
-  "package.json", "package-lock.json", "tsconfig.json",
-  "examples/orchestrator.json", "herdr/RECIPE.md",
+  "package.json", "package-lock.json", "tsconfig.json", "tsconfig.npm.json", "gulpfile.mjs",
+  "examples/orchestrator.json", "herdr/RECIPE.md", "npm/README.md",
+  "scripts/stage-npm.mjs", "scripts/stage-npm.d.mts",
+  "bin/herdr-orchestrator-mcp.js", "bin/herdr-orchestrator.js", "bin/herdr-orchestrator-setup.js",
 ] as const;
 const EXCLUDED = new Set(["node_modules", "dist", "coverage", ".orchestrator", ".git"]);
 

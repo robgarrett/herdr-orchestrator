@@ -111,7 +111,7 @@ behind if its response is lost; automatic rollback is intentionally absent.
 
 ## Verification
 
-`npm run check` covers the generated client's real request construction using
+`npm run build && npm run test` covers the generated client's real request construction using
 fake fetch responses, lifecycle and approval boundaries, authority checks,
 history projection/pagination, and event cancellation. Tests do not connect to
 a live server or submit model work.

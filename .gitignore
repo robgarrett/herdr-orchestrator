@@ -2,6 +2,7 @@ node_modules/
 coverage/
 .orchestrator/
 dist/
+build/
 /opencode.json
 /orchestrator.json
 *.tsbuildinfo

@@ -1,9 +1,9 @@
 # Set up Herdr Orchestrator
 
-This repository/release includes the layout, all three custom mods, the Node.js
+The npm package includes the layout, all three custom mods, the Node.js
 orchestrator, and an agent skill. **Installing a gallery layout alone does not
 install the backend.** Offer the person either visual-only setup or the full
-workflow; ask before dependency installation or any configuration changes.
+workflow; ask before a global npm installation or any configuration changes.
 
 ## Preview
 
@@ -15,17 +15,17 @@ an OpenCode-backed orchestrator and optional read-only viewers; it does not
 install the original project's Claude Code skill or inbox plugin.
 
 The screenshot's three viewers are idle staging sessions. Installing the layout
-does not create them or launch workers. The recipe/gallery image stays in the
-retained source at `herdr/preview.png`; the visual installer installs the layout
+does not create them or launch workers. The recipe/gallery image is included in
+the npm package at `herdr/preview.png`; the visual installer installs the layout
 and mods, not this documentation image.
 
 ## For an agent helping someone install
 
-1. Read this file, `herdr/RECIPE.md`, the installer, and the selected files.
-   Explain the process/file/network behavior before proposing changes.
-2. Obtain the **whole repository or source release** at a reviewed tag/commit,
-   not just its `herdr/` folder. Keep it in a stable user-chosen directory.
-   Do not execute an unreviewed remote script or silently download dependencies.
+1. Read this file and `herdr/RECIPE.md`. Explain the npm installation,
+   installer preview, file targets, and network behavior before proposing changes.
+2. With permission, install a reviewed version of
+   `@robgarrett/herdr-orchestrator` from npm. Do not execute an unreviewed
+   remote script or silently install dependencies.
 3. Preview the chosen components. Show exact targets and every conflict.
 4. Let the human apply the installer themselves. Never pipe approval text,
    use a pseudo-terminal to impersonate the human, or bypass the prompt.
@@ -43,47 +43,31 @@ and mods, not this documentation image.
   0.1.20; viewers were developed with core 0.1.23. Verify custom mods against the
   consumer's installed runtime. Shipped `sheet-side`, `sheet-tabs`, `sheet-pane`,
   `files`, `changes`, and `workspace-chrome` mods/assets are required.
-- `tar` is required only for building release archives, not for installation
-  from an already extracted directory.
-
 No installer installs system tools, authenticates a provider, starts services,
 or changes native agent permission defaults.
 
-## 1. Obtain and inspect
+## 1. Install the reviewed npm package
 
-Download/extract a reviewed source release, or clone the public repository URL
-shown on its GitHub page. Replace placeholders with that actual repository/tag:
-
-```sh
-git clone <published-repository-url> ~/src/herdr-orchestrator
-cd ~/src/herdr-orchestrator
-```
-
-The installed MCP command points into this retained directory. Do not delete or
-move it afterward without reviewing/regenerating that configuration.
-
-## 2. Install dependencies with consent
-
-After reviewing `package.json` and the lockfile:
+Ask before installing the npm package and its runtime dependencies globally.
+Review the package and pin the version you intend to install:
 
 ```sh
-npm ci --ignore-scripts
-npm run check
+npm install -g @robgarrett/herdr-orchestrator@VERSION
+herdr-orchestrator-setup --help
 ```
 
-`npm ci` reaches the configured npm registry and replaces this checkout's
-dependency tree. Run it only in the retained distribution, not an unrelated
-project. Lifecycle scripts are disabled. Runtime-only users can use
-`npm ci --omit=dev --ignore-scripts`, but need development dependencies to run
-the TypeScript/tests check. No model work is started by either command.
+Replace `VERSION` with the reviewed published version. This command reaches
+the configured npm registry.
 
-## 3. Preview the install
+The npm package includes the backend, layout, mods, skill, and installer; npm
+installs runtime dependencies. The package must remain installed while the
+MCP server references it. The generated MCP command points into this installed
+package; do not remove or move it without reviewing that configuration.
 
-```sh
-npm run setup:preview
-```
+## 2. Preview the install
 
-Default selection is **all three components**:
+Run `herdr-orchestrator-setup` to preview. Default selection is **all three
+components**:
 
 | Component | New targets |
 | --- | --- |
@@ -99,9 +83,9 @@ No existing settings or state database is copied.
 Select components explicitly, or choose alternate empty destinations:
 
 ```sh
-node scripts/install.ts --layout
-node scripts/install.ts --orchestrator --skill
-node scripts/install.ts --help
+herdr-orchestrator-setup --layout
+herdr-orchestrator-setup --orchestrator --skill
+herdr-orchestrator-setup --help
 ```
 
 Available paths: `--herdr-home`, `--skill-root`, `--config-path`, `--state-path`,
@@ -113,14 +97,13 @@ All existing destination files/mod directories are conflicts, even when they
 match. **Nothing is overwritten.** If the visual names are taken, follow the
 agent-guided rename procedure in Herdr's installed guide, including every
 internal reference. This installer deliberately does not guess a partial rename.
+If the gallery already installed the layout and mods, preview only
+`--orchestrator --skill` instead of reinstalling the visuals.
 
-## 4. Human applies the exact plan
+## 3. Human applies the exact plan
 
-Use the same component/path flags as the preview:
-
-```sh
-npm run setup:apply
-```
+Run `herdr-orchestrator-setup --apply` with the same component/path flags as
+the preview.
 
 Inspect the listed paths and type the exact `install:...` confirmation in your
 own interactive terminal. `--apply` is not a noninteractive approval; there is no
@@ -130,14 +113,13 @@ discarded. On a race/failure, partial files remain for inspection—not automati
 deletion or rollback. Do not run concurrent installers.
 
 The installer does **not** copy the backend into another hidden location:
-the retained checkout/release already contains it. It installs its config and
-connection instructions, and verifies that its pinned runtime dependencies are
-available. Layout-only installation does not require npm runtime dependencies.
+the npm installation already contains it. It installs its config and connection
+instructions, and verifies that its pinned runtime dependencies are available.
 
-## 5. Connect OpenCode
+## 4. Connect OpenCode
 
 Inspect the generated `opencode.mcp.json` fragment. It contains **your** absolute
-Node/source/config/state paths, not the publisher's machine paths.
+Node/package/config/state paths, not the publisher's machine paths.
 
 Merge its `mcp.servers.orchestrator` entry into the desired project or global
 OpenCode config. Preserve other servers/settings and existing JSONC comments.
@@ -156,16 +138,17 @@ Use the generated config/state paths for optional manual-mode, recovery, and
 human-confirmed cleanup commands:
 
 ```sh
-node /retained/source/src/cli/coordinator.ts approvals --config /installed/orchestrator.json --state /installed/state.sqlite
+herdr-orchestrator approvals --config /installed/orchestrator.json --state /installed/state.sqlite
 ```
 
 The actual absolute paths are in the generated installation receipt/skill
-metadata. Model defaults belong in the installed `orchestrator.json`; credentials
-stay in OpenCode's native authentication setup.
+metadata. Model defaults belong in the installed `orchestrator.json`;
+credentials stay in OpenCode's native authentication setup.
 
-## 6. Validate and select the layout separately
+## 5. Validate and select the layout separately
 
-Run `herdr-app check` for each installed `orchestration-*` mod, then inspect the
+If installing the visuals, run `herdr-app check` for each installed
+`orchestration-*` mod (using its actual Herdr app home), then inspect the
 results. With the person's permission, select:
 
 ```sh
@@ -176,10 +159,9 @@ herdr-app status
 Confirm the rendered window too. The existing layout remains available. There
 is no backend launch hidden in the mods, no new key bindings, and no update poller.
 
-## 7. Read-only smoke test
+## 6. Read-only smoke test
 
-Follow the installed `herdr-orchestrator` skill or
-[`src/coordinator/README.md`](src/coordinator/README.md). Submit a README summary,
+Follow the installed `herdr-orchestrator` skill. Submit a README summary,
 use `worktree:false` for the first read-only summary, retrieve all result pages,
 and review the response. Default policy starts/sends automatically; optional
 `approvalMode:"manual"` instead asks separately for start/send/viewers. This is
@@ -201,10 +183,10 @@ when finished; that disconnects presentation only, preserving native sessions
 and history. Review project names, machine names, paths, and conversation text
 before sharing a screenshot.
 
-## 8. Enable long-running coordination
+## 7. Enable long-running coordination
 
-Have the main agent follow [`src/fleet/README.md`](src/fleet/README.md) and register
-its **actual existing native session ID**. Registration activates the domain's
+Have the main agent follow the installed skill's continuous-workflow guidance
+and register its **actual existing native session ID**. Registration activates the domain's
 queue, so review existing tasks first. The watcher runs while the MCP host is
 alive and wakes that same main session when workers need review or help. An
 explicit `fleet-watch` CLI process can outlive an MCP connection; no system
@@ -221,10 +203,12 @@ requires exact human-terminal confirmation.
 ## Updating or uninstalling
 
 There is no automatic updater, destructive uninstall, or force-overwrite option.
-Keep the previous source/config/state until work is reconciled. Review diffs and
-make a backup before any human-approved replacement; preserve existing task
-databases and approvals. Reconnect the MCP server after switching its reviewed
-code/version. Do not stop the shared OpenCode/Herdr services as an update shortcut.
+Before upgrading the global npm package, reconcile in-flight work and record
+its current version; npm may replace the installed files. Back up and preserve
+the existing config, task database, and approvals. Preview any layout/skill
+changes separately; the installer refuses existing destinations. Reconnect
+the MCP server after switching its reviewed package version. Do not stop the
+shared OpenCode/Herdr services as an update shortcut.
 
 Use the install plan/receipts to identify exact owned paths before considering
 removal, and obtain explicit approval for each destructive scope. Removing a

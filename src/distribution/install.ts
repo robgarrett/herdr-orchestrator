@@ -1,6 +1,7 @@
 import { lstat, mkdir, readFile, realpath, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, resolve, isAbsolute, parse, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 import { HERDR_FILES, MOD_NAMES, SHIPPED_MODS, exists, packageFile, sourceFiles, sha256 } from "./files.ts";
 import { parseOrchestratorConfig } from "../coordinator/config.ts";
 
@@ -46,7 +47,7 @@ export function mcpConfiguration(options: {
     $schema: "https://opencode.ai/config.json",
     mcp: { servers: { orchestrator: {
       type: "local",
-      command: [options.node, join(options.root, "src/mcp/index.ts"), "--config", options.config, "--state", options.state],
+      command: [options.node, join(options.root, "bin/herdr-orchestrator-mcp.js"), "--config", options.config, "--state", options.state],
       cwd: options.root, protocol: "legacy",
     } } },
     ...(options.skillRoot ? { skills: [options.skillRoot] } : {}),
@@ -132,10 +133,23 @@ export async function planInstallation(options: InstallOptions): Promise<Install
     }));
     for (const name of ["@opencode/client", "@modelcontextprotocol/sdk"]) {
       try {
-        const installed = JSON.parse(await readFile(join(root, "node_modules", name, "package.json"), "utf8")) as { version?: string };
-        if (installed.version !== pkg.dependencies[name]) throw new Error("Version mismatch.");
+        let path = dirname(fileURLToPath(import.meta.resolve(name)));
+        let matched = false;
+        while (path !== parse(path).root) {
+          try {
+            const installed = JSON.parse(await readFile(join(path, "package.json"), "utf8")) as { name?: string; version?: string };
+            if (installed.name === name) {
+              matched = installed.version === pkg.dependencies[name];
+              break;
+            }
+          } catch (error) {
+            if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+          }
+          path = dirname(path);
+        }
+        if (!matched) throw new Error("Version mismatch.");
       } catch {
-        blockers.push(`Runtime dependency ${name} is missing/mismatched. Review and run npm ci --ignore-scripts in the retained source before applying.`);
+        blockers.push(`Runtime dependency ${name} is missing/mismatched. Review the package installation or run npm ci --ignore-scripts in the retained source before applying.`);
       }
     }
     notes.push(`Manually merge ${mcpOutput} into the chosen OpenCode config, preserving unrelated settings. Do not replace an existing orchestrator server silently.`);
@@ -151,7 +165,7 @@ export async function planInstallation(options: InstallOptions): Promise<Install
     }
     add(join(destination, "installation.json"), json({
       schemaVersion: 1, source: root, config, state, node: process.execPath,
-      coordinator: join(root, "src/cli/coordinator.ts"),
+      coordinator: join(root, "bin/herdr-orchestrator.js"),
     }));
     if (!components.includes("orchestrator")) notes.push("Skill-only installation does not configure an MCP host; connect an existing one separately.");
   }

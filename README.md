@@ -20,15 +20,37 @@ The sidebar mods are adapted from
 [`herdr/RECIPE.md`](herdr/RECIPE.md) for attribution, layout behavior, and the
 differences from that project.
 
+## Install from npm
+
+Requires Node.js 24+, OpenCode V2 2.4.4 for the worker integration, and Herdr
+if you want the layout or viewers. Review the package before installing
+globally; append `@VERSION` to the package name to pin a reviewed release:
+
+```sh
+npm install -g @robgarrett/herdr-orchestrator
+herdr-orchestrator-setup
+```
+
+The setup command **previews** the layout, orchestrator, and skill installation;
+it does not change your configuration or start workers. Review its targets and
+blockers. To install only the backend and skill, use
+`herdr-orchestrator-setup --orchestrator --skill`. When ready, rerun your chosen
+command with `--apply` and type the confirmation in your own terminal. Existing
+destinations are never overwritten. Then review the generated
+`opencode.mcp.json` fragment and merge its server entry into your project or
+global OpenCode config. See [`SETUP.md`](SETUP.md) for the complete workflow,
+including Herdr validation and existing-installation considerations.
+
 ## Install or distribute
 
 - **Consumers:** follow [`SETUP.md`](SETUP.md) from a retained checkout/source
-  release. `npm run setup:preview` previews the full workflow without writing.
-  `npm run setup:apply` still requires human terminal confirmation and refuses
+  release, or from an installed npm package. `node scripts/install.ts` previews
+  the source workflow without writing; `node scripts/install.ts --apply` still
+  requires human terminal confirmation and refuses
   existing destinations.
 - **Publishers:** [`PUBLISHING.md`](PUBLISHING.md) covers source archives,
-  checksums, privacy exclusions, and Herdr gallery submission. `npm run
-  package:release` builds fresh local artifacts but never uploads them.
+  npm tarballs, checksums, privacy exclusions, and Herdr gallery submission.
+  `npm run package` builds a local npm tarball but never uploads it.
 - **Agents:** the included
   [`skills/herdr-orchestrator/SKILL.md`](skills/herdr-orchestrator/SKILL.md)
   explains operation, approval boundaries, results, recovery, and viewers.
@@ -41,17 +63,18 @@ before publishing it. Nothing captures or uploads screenshots automatically.
 ## Development
 
 Use Node.js 24 or newer and npm. Source uses native Node.js TypeScript stripping;
-there is no bundler or compilation step. Runtime integrations use the official
-OpenCode client, MCP SDK, and Node's built-in SQLite. TypeScript checks separately.
+`npm run build` also compiles JavaScript for the distributable package. Runtime
+integrations use the official OpenCode client, MCP SDK, and Node's built-in SQLite.
 
 ```sh
 npm install
-npm run check
-npm start
-npm start -- --json
+npm run build
+npm run test
+node src/cli/index.ts
+node src/cli/index.ts --json
 ```
 
-`npm start` inspects coordinator configuration and adapter capabilities. It does not
+`node src/cli/index.ts` inspects coordinator configuration and adapter capabilities. It does not
 connect to an agent service, launch a terminal, send prompts, or run Git commands.
 
 ## Using the coordinator
@@ -61,7 +84,7 @@ OpenCode MCP configuration, lifecycle policy, and restart/recovery procedures.
 For the continuous workflow see **[the fleet guide](src/fleet/README.md)**.
 
 - Agent tools: `src/mcp/index.ts` (local stdio MCP; use a direct Node command).
-- Operator CLI: `npm run coordinator -- --help`.
+- Operator CLI: `node src/cli/coordinator.ts --help` (or `herdr-orchestrator --help` after npm installation).
 - Durable state: `.orchestrator/state.sqlite`, ignored by Git.
 - Routine lifecycle actions are **automatic by default**; workers retain their
   native OpenCode permissions. Set `coordinator.approvalMode` to `"manual"` for

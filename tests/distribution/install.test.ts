@@ -41,7 +41,7 @@ test("safe application into scratch roots installs the complete workflow with co
   await applyInstallation(plan); // Trusted test API, isolated roots only; no real user configuration.
   const mcp = JSON.parse(await readFile(options.mcpOutput!, "utf8"));
   assert.deepEqual(mcp.mcp.servers.orchestrator.command, [
-    process.execPath, join(await realpath(options.root), "src/mcp/index.ts"),
+    process.execPath, join(await realpath(options.root), "bin/herdr-orchestrator-mcp.js"),
     "--config", options.configPath, "--state", options.statePath,
   ]);
   assert.equal(mcp.mcp.servers.orchestrator.protocol, "legacy");
@@ -112,6 +112,6 @@ test("portable MCP generator uses supplied consumer paths, never embeds a publis
     root: "/consumer/source", node: "/consumer/node", config: "/consumer/config.json", state: "/consumer/state.sqlite",
   });
   assert.equal(config.mcp.servers.orchestrator.cwd, "/consumer/source");
-  assert.ok(config.mcp.servers.orchestrator.command.includes("/consumer/source/src/mcp/index.ts"));
+  assert.ok(config.mcp.servers.orchestrator.command.includes("/consumer/source/bin/herdr-orchestrator-mcp.js"));
   assert.throws(() => mcpConfiguration({ root: "relative", node: "/node", config: "/config", state: "/state" }), /absolute/);
 });

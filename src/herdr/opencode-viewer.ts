@@ -8,7 +8,10 @@ import { createOpenCodeSessionReader } from "./opencode-reader.ts";
 import type { OpenCodeSessionReader } from "./opencode-reader.ts";
 import type { SessionViewer, ViewerLocation, ViewerPlan } from "./viewer-types.ts";
 
-const CLI_PATH = fileURLToPath(new URL("./opencode-viewer-cli.ts", import.meta.url));
+const CLI_PATH = fileURLToPath(new URL(
+  import.meta.url.endsWith(".js") ? "./opencode-viewer-cli.js" : "./opencode-viewer-cli.ts",
+  import.meta.url,
+));
 
 function parentFingerprint(terminal: TerminalSnapshot): string {
   return createHash("sha256").update(JSON.stringify({
