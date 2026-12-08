@@ -1,3 +1,8 @@
+/**
+ * Inspects release/gallery readiness and builds fresh, versioned source archives
+ * with content hashes, without publishing or replacing existing release output.
+ */
+
 import { mkdir, open, readFile, writeFile } from "node:fs/promises";
 import { createWriteStream } from "node:fs";
 import { dirname, join, resolve, basename } from "node:path";
@@ -27,7 +32,7 @@ export async function inspectRelease(root: string): Promise<ReleaseInspection> {
     throw new Error("Release requires the expected package name, a safe version, and MIT license metadata.");
   }
   if (!text("LICENSE").startsWith("MIT License")) throw new Error("Missing root MIT license.");
-  for (const path of ["src/mcp/index.ts", "src/cli/coordinator.ts", "scripts/install.ts", "scripts/package-release.ts"]) text(path);
+  for (const path of ["src/mcp/index.ts", "src/cli/coordinator.ts", "scripts/install.ts", "scripts/uninstall.ts", "scripts/package-release.ts"]) text(path);
   const skill = text("skills/herdr-orchestrator/SKILL.md");
   if (!/^---\r?\n/.test(skill) || !/^description:\s+\S/m.test(skill)) throw new Error("The release skill needs discoverable frontmatter.");
   for (const path of ["examples/orchestrator.json", "examples/orchestrator.jsonc"]) {

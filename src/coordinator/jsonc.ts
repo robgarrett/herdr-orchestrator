@@ -1,3 +1,8 @@
+/**
+ * Parses configuration JSON with comments and trailing commas by removing those
+ * extensions without evaluating code or altering quoted string contents.
+ */
+
 /** Strip comments and trailing commas without touching quoted strings. No evaluation. */
 export function parseJsonc(content: string): unknown {
   const chars = content.split("");

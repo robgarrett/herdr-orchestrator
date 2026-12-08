@@ -1,3 +1,8 @@
+/**
+ * Loads and strictly validates JSON/JSONC coordinator settings, adapter choices,
+ * and model selections without discovering services or performing agent work.
+ */
+
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import type { AdapterRegistry } from "../adapters/registry.ts";

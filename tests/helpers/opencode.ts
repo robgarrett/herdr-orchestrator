@@ -1,3 +1,8 @@
+/**
+ * Supplies native-shaped OpenCode fixtures and a fake fetch transport around
+ * the real client, enabling API contract tests without sockets or model calls.
+ */
+
 import type { SessionInfo, SessionMessageInfo } from "@opencode/client";
 import { OpenCodeAdapter } from "../../src/adapters/opencode/index.ts";
 import { createOpenCodeConnectionProvider } from "../../src/adapters/opencode/connection.ts";
@@ -55,6 +60,7 @@ export function harness() {
     if (overridden) return overridden;
     const path = call.url.pathname;
     if (path === "/api/session" && call.method === "POST") return json({ data: state.info });
+    if (path === `/api/session/${SESSION_ID}` && call.method === "PATCH") return new Response(null, { status: 204 });
     if (path === `/api/session/${SESSION_ID}`) {
       if (state.getFailure) return json({ _tag: state.getFailure.tag, message: "private server detail" }, state.getFailure.status);
       return json({ data: state.info });

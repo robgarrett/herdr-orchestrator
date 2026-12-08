@@ -1,3 +1,8 @@
+/**
+ * Renders projected session history and events to a terminal, sanitizing text
+ * and emitting Herdr status/title reports without exposing agent mutations.
+ */
+
 import type { AgentMessage, AgentSession, AgentStatus } from "../adapters/types.ts";
 import type { SessionReader } from "./session-reader.ts";
 

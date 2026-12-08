@@ -1,3 +1,8 @@
+/**
+ * Composes registered products into adapter, installation, and presentation
+ * registries without starting services or accessing runtime credentials.
+ */
+
 import { AdapterRegistry } from "../adapters/registry.ts";
 import type { AgentAdapter, AgentSession } from "../adapters/types.ts";
 import { ClientInstallationRegistry } from "../distribution/client-types.ts";

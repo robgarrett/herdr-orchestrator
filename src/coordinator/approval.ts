@@ -1,3 +1,8 @@
+/**
+ * Defines exact action requests, recorded decisions, and the approval boundary
+ * used before mutations, including a deny-by-default programmatic gate.
+ */
+
 export type ActionKind =
   | "agent.start"
   | "agent.send"

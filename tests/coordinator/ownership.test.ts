@@ -1,3 +1,8 @@
+/**
+ * Tests coordinator registration and inherited task ownership so queued work
+ * remains bound to its verified main session and presentation context.
+ */
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DurableApprovalGate } from "../../src/coordinator/durable-approval.ts";

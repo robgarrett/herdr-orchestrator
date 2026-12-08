@@ -1,3 +1,8 @@
+/**
+ * Tests sidebar status interpretation and title selection for agents and nested
+ * helpers, preserving useful user-facing names and fallback labels.
+ */
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 

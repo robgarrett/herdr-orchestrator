@@ -1,3 +1,8 @@
+/**
+ * Defines persisted task, operation, and viewer state alongside the coordinator's
+ * lifecycle contract. Presentation state is separate from execution and capacity.
+ */
+
 import type { AdapterId, AgentSession, ModelSelection } from "../adapters/types.ts";
 import type { AgentStatus } from "../adapters/types.ts";
 import type { ActionRequest } from "./approval.ts";

@@ -1,3 +1,8 @@
+/**
+ * Lazily discovers or connects to an OpenCode service and binds API access to
+ * its endpoint identity without taking ownership of the service's lifecycle.
+ */
+
 import { createHash } from "node:crypto";
 import { OpenCode } from "@opencode/client";
 import type { OpenCodeClient } from "@opencode/client";
@@ -5,7 +10,7 @@ import { Service } from "@opencode/client/service";
 
 /** Only expose the API operations this integration needs. */
 export interface OpenCodeApiClient {
-  readonly session: Pick<OpenCodeClient["session"], "create" | "get" | "active" | "prompt" | "interrupt"> & {
+  readonly session: Pick<OpenCodeClient["session"], "create" | "get" | "active" | "prompt" | "interrupt" | "update"> & {
     readonly form: Pick<OpenCodeClient["session"]["form"], "list">;
     readonly message: Pick<OpenCodeClient["session"]["message"], "get">;
     readonly inbox: Pick<OpenCodeClient["session"]["inbox"], "list">;
@@ -53,10 +58,10 @@ export function createOpenCodeConnectionProvider(
   let pending: Promise<OpenCodeConnection> | undefined;
   const connect = async (): Promise<OpenCodeConnection> => {
     const endpoint = options.baseUrl === undefined
-      ? await (options.discover ?? Service.discover)({ version: "2.4.4" })
+      ? await (options.discover ?? Service.discover)()
       : undefined;
     if (options.baseUrl === undefined && !endpoint) {
-      throw new Error("No compatible running OpenCode service was found. Start it explicitly or provide an endpoint.");
+      throw new Error("No running OpenCode service was found. Start it explicitly or provide an endpoint.");
     }
     const baseUrl = endpointUrl(options.baseUrl ?? endpoint!.url);
     const headers = new Headers(endpoint ? Service.headers({

@@ -1,3 +1,8 @@
+/**
+ * Tests viewer approval, launch claims, rebinding, and uncertain-launch recovery
+ * while ensuring presentation does not alter worker execution or capacity.
+ */
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DurableApprovalGate } from "../../src/coordinator/durable-approval.ts";

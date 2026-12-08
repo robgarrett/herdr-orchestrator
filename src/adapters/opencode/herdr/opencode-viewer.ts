@@ -1,3 +1,8 @@
+/**
+ * Prepares and locates Herdr viewers for existing OpenCode sessions, validating
+ * ownership and launch identity without starting another native agent client.
+ */
+
 import { fileURLToPath } from "node:url";
 import { isAbsolute } from "node:path";
 import { HcTerminalTransport } from "../../../herdr/hc-transport.ts";

@@ -39,7 +39,8 @@ requires an interactive human confirmation for `--apply`, never overwrites
 existing targets, and generates (but does not merge) the MCP configuration.
 
 The package exposes `herdr-orchestrator-mcp` (stdio server),
-`herdr-orchestrator` (operator CLI), and `herdr-orchestrator-setup` (installer).
+`herdr-orchestrator` (operator CLI), `herdr-orchestrator-setup` (installer/upgrader),
+and `herdr-orchestrator-uninstall` (deployment removal; retains the npm package).
 Its generated MCP fragment points to the installed package's executable file
 using an absolute Node command, not to the source checkout. Keep the global
 package installed while its MCP connection is configured.

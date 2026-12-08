@@ -1,15 +1,24 @@
+/**
+ * Tests source-release inventories, archive hashes, gallery checks, and refusal
+ * to overwrite outputs or package private files through source symlinks.
+ */
+
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdtemp, mkdir, readFile, writeFile, realpath, symlink } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, writeFile, realpath, symlink, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
-import { test } from "node:test";
+import { after, test } from "node:test";
 import { inspectRelease, buildRelease } from "../../src/distribution/release.ts";
 import { releaseFiles, sha256, exists } from "../../src/distribution/files.ts";
 
 const root = resolve(".");
-const scratch = async () => realpath(await mkdtemp(join(tmpdir(), "orchestrator-release-")));
+const scratch = async () => {
+  const directory = await realpath(await mkdtemp(join(tmpdir(), "orchestrator-release-")));
+  after(() => rm(directory, { recursive: true, force: true }));
+  return directory;
+};
 
 test("release inventory includes the complete public workflow but excludes local configs, state, dependencies, and generated editor files", async () => {
   const files = await releaseFiles(root);
@@ -18,7 +27,7 @@ test("release inventory includes the complete public workflow but excludes local
     "LICENSE", "NOTICE.md", "SETUP.md", "PUBLISHING.md", "package-lock.json", "gulpfile.mjs",
     "examples/orchestrator.json", "examples/orchestrator.jsonc", "herdr/RECIPE.md", "herdr/layouts/orchestration.json",
     "src/mcp/index.ts", "src/adapters/opencode/herdr/opencode-viewer-cli.ts", "scripts/install.ts",
-    "bin/herdr-orchestrator-mcp.js",
+    "bin/herdr-orchestrator-mcp.js", "bin/herdr-orchestrator-uninstall.js", "scripts/uninstall.ts",
     "herdr/mods/orchestration-tabs/main.js", "herdr/mods/orchestration-new-menu/choices.js",
     "skills/herdr-orchestrator/SKILL.md", "skills/herdr-orchestrator/references/workflows.md",
   ]) assert.ok(names.includes(expected), expected);
@@ -53,6 +62,8 @@ test("combined archive is independently inspectable, includes matching content h
   const extractedRoot = join(extracted, built.directory.split("/").at(-1)!);
   const help = await exec(process.execPath, [join(extractedRoot, "scripts/install.ts"), "--help"]);
   assert.match(help.stdout, /Default: preview all components/);
+  const uninstallHelp = await exec(process.execPath, [join(extractedRoot, "scripts/uninstall.ts"), "--help"]);
+  assert.match(uninstallHelp.stdout, /Manually remove MCP references/);
   await assert.rejects(() => buildRelease(root, output), /already exists/);
   if (localBefore) assert.deepEqual(await readFile(localPath), localBefore);
 });

@@ -1,3 +1,8 @@
+/**
+ * Defines main-agent client installation profiles and their registry so setup
+ * can generate client-specific configuration independently of worker adapters.
+ */
+
 /** Main-agent MCP clients and worker adapters are independent choices. */
 export interface ClientConfigurationOptions {
   readonly root: string;

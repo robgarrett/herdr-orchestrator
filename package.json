@@ -1,6 +1,6 @@
 {
   "name": "@robgarrett/herdr-orchestrator",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "license": "MIT",
   "description": "Agent-independent coordination with pluggable coding-agent adapters and Herdr terminals.",
   "type": "module",
@@ -13,7 +13,8 @@
   "bin": {
     "herdr-orchestrator-mcp": "./bin/herdr-orchestrator-mcp.js",
     "herdr-orchestrator": "./bin/herdr-orchestrator.js",
-    "herdr-orchestrator-setup": "./bin/herdr-orchestrator-setup.js"
+    "herdr-orchestrator-setup": "./bin/herdr-orchestrator-setup.js",
+    "herdr-orchestrator-uninstall": "./bin/herdr-orchestrator-uninstall.js"
   },
   "files": [
     "bin/",

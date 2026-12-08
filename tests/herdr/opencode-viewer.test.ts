@@ -1,3 +1,8 @@
+/**
+ * Tests OpenCode viewer identity, parent binding, read-only rendering, and
+ * cancellation, including rejection of tampered launches and terminal controls.
+ */
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { OpenCodeHerdrViewer } from "../../src/adapters/opencode/herdr/opencode-viewer.ts";

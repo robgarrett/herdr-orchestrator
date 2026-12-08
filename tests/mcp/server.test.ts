@@ -1,3 +1,8 @@
+/**
+ * Tests the coordinator MCP tool workflow and validation without providing an
+ * agent-accessible mechanism to approve its own requested mutations.
+ */
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";

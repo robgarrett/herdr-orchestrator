@@ -1,3 +1,8 @@
+/**
+ * Tests OpenCode event filtering and projection into generic status, message,
+ * and compaction events, including lazy subscription and cancellation behavior.
+ */
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { AgentEvent } from "../../src/adapters/types.ts";

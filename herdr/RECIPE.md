@@ -124,6 +124,11 @@ it, without interrupting or deleting the native session.
   every opening, never discovers config from terminal focus or falls back to
   cached agents. A gallery-only import without that installation record shows
   only non-agent actions.
+- Starting an agent also asks the installed `agent-rename` CLI to title the
+  agent's own session after its space, through that product's adapter (for
+  OpenCode, a native title update — nothing is typed into the terminal). The
+  `~` space, unnamed spaces, and remote machines pass no name; an ambiguous
+  launch window is refused rather than guessed, and failures are silent.
 - In the jumper, typing filters by agent or space name. Up/Down moves the
   selection, Enter or a click opens the agent, and Escape closes the popup.
 - The sidebar toggle folds to a 76px rail on macOS and 44px elsewhere. A

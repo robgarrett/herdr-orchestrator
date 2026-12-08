@@ -1,3 +1,8 @@
+/**
+ * Defines the explicit failure used by adapters whose product operations have
+ * not been implemented, keeping unavailable integrations from appearing usable.
+ */
+
 export class AdapterNotImplementedError extends Error {
   readonly adapterId: string;
   readonly operation: string;

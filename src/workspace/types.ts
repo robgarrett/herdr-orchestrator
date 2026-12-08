@@ -1,3 +1,8 @@
+/**
+ * Defines generic workspace lifecycle and inspection contracts, including the
+ * evidence required to refuse cleanup when repository or process state is unknown.
+ */
+
 export interface Workspace {
   readonly id: string;
   readonly taskId: string;

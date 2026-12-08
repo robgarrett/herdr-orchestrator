@@ -8,7 +8,7 @@ layout, three custom mods, and an agent skill.
 
 ## Install
 
-Requires Node.js 24+ and a compatible OpenCode V2 2.4.4 installation. Herdr
+Requires Node.js 24+ and a running OpenCode V2 installation. Herdr
 is needed for the layout and viewers, but not for the backend alone.
 
 ```sh
@@ -34,9 +34,25 @@ For requirements, Herdr validation, smoke testing, and updates, follow the
 [full setup guide](https://github.com/robgarrett/herdr-orchestrator/blob/main/SETUP.md).
 The Herdr gallery installs visuals only; it does not install the backend.
 
+## Upgrade or remove deployed files
+
+After updating to a reviewed npm release, use `herdr-orchestrator-setup --upgrade`
+to preview refreshed assets and MCP settings. Add `--apply` to confirm.
+Replaced files are backed up; orchestrator config and state are preserved.
+Review/merge the regenerated MCP fragment manually.
+
+To remove deployed mods, layout, orchestrator config and database, first stop
+MCP/orchestrator processes and switch to another layout. Preview with
+`herdr-orchestrator-uninstall`, then add `--apply` to confirm deletion.
+The npm package and skills remain installed. Remove MCP/skill references from
+agent config files manually; optionally run
+`npm uninstall -g @robgarrett/herdr-orchestrator` afterward.
+For both commands, reuse your original component/path flags.
+
 ## Commands
 
-- `herdr-orchestrator-setup`: preview or confirm installation.
+- `herdr-orchestrator-setup`: preview or confirm installation/upgrades.
+- `herdr-orchestrator-uninstall`: preview or confirm removal of deployed files.
 - `herdr-orchestrator-mcp`: local stdio MCP server, normally started by OpenCode.
 - `herdr-orchestrator`: operator CLI for approvals, recovery, and safe cleanup.
 

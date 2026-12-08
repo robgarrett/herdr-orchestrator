@@ -1,3 +1,9 @@
+/**
+ * Implements the generic agent contract using OpenCode's server-owned sessions.
+ * Translates lifecycle, title, history, and event operations while checking
+ * native identity, server affinity, and evidence of prompt execution.
+ */
+
 import { isAbsolute, normalize } from "node:path";
 import { isSessionNotFoundError, isUnauthorizedError } from "@opencode/client";
 import type { OpenCodeClient, SessionInfo, SessionMessageInfo, OpenCodeEvent } from "@opencode/client";
@@ -65,6 +71,7 @@ export class OpenCodeAdapter implements AgentAdapter {
     return {
       createSession: true, resumeSession: true, sendPrompt: true,
       getStatus: true, getMessages: true, interrupt: true, events: true,
+      renameSession: true,
     };
   }
 
@@ -106,6 +113,30 @@ export class OpenCodeAdapter implements AgentAdapter {
     return session;
   }
 
+  /** Generic rename converted to OpenCode's native title update; never prompts or resumes. */
+  async renameSession(sessionId: string, title: string): Promise<AgentSession> {
+    if (!validSessionId(sessionId)) throw new Error("Invalid OpenCode session ID.");
+    const clean = title.trim();
+    if (!clean || clean.length > 120 || /[\x00-\x1f\x7f]/.test(clean)) {
+      throw new Error("An OpenCode session title must be 1-120 printable characters.");
+    }
+    // Presentation discovered a native ID, not a previously bound AgentSession.
+    // Read it from the current authority first and validate the returned identity
+    // before issuing a mutation against that same connection.
+    const connection = await this.call("connect", this.connect);
+    const info = await this.call("renameSession", () => connection.client.session.get({ sessionID: sessionId }, this.requestOptions()));
+    const session = this.handle(info, connection);
+    if (session.sessionId !== sessionId) throw new Error("OpenCode returned a different session.");
+    if (info.time.archived !== undefined) throw new Error("Cannot rename an archived OpenCode session.");
+    // Updating only title leaves permissions, metadata, and archival state intact.
+    // Sending a "/rename" prompt instead would enqueue conversational work rather
+    // than reliably invoke this native session-management operation.
+    await this.call("renameSession", () => connection.client.session.update({
+      sessionID: sessionId, title: clean,
+    }, this.requestOptions()));
+    return session;
+  }
+
   async resumeSession(session: AgentSession): Promise<void> {
     const { info } = await this.readSession(session);
     if (info.time.archived !== undefined) throw new Error("OpenCode session is archived; unarchive it explicitly before resuming.");
@@ -141,11 +172,18 @@ export class OpenCodeAdapter implements AgentAdapter {
       sessionID: session.sessionId,
     }, this.requestOptions()));
     if (!Array.isArray(inbox) || inbox.some((item) => item.sessionID !== session.sessionId)) throw new Error("Invalid session inbox.");
+    // An idle snapshot can arrive before a queued prompt begins. Pending inbox
+    // entries therefore take precedence over the session's last recorded outcome.
     if (inbox.length) return "pending";
+    // The session retains outcomes across turns. Require an execution interval
+    // starting no earlier than this receipt, or an old success could complete
+    // newly queued work that has not actually run.
     if (!["succeeded", "failed", "interrupted"].includes(info.outcome ?? "")
       || info.time.busy === undefined || info.time.idle === undefined
       || !Number.isFinite(info.time.busy) || !Number.isFinite(info.time.idle)
       || info.time.busy < receipt.createdAt || info.time.idle < info.time.busy) return "unknown";
+    // Timestamp evidence is not enough by itself: confirm this exact queued
+    // message is present as a delivered user message in native history.
     const message = await this.call("deliveredPrompt", () => connection.client.session.message.get({
       sessionID: session.sessionId, messageID: receipt.id,
     }, this.requestOptions()));
@@ -286,9 +324,13 @@ export class OpenCodeAdapter implements AgentAdapter {
   private async readSession(session: AgentSession, signal?: AbortSignal) {
     this.validateSession(session);
     const connection = await this.call("connect", this.connect);
+    // Service discovery can change between calls. A saved handle must not drift
+    // to whichever server is currently available, even if its native ID resolves.
     if (connection.id !== session.connectionId) throw new Error("OpenCode session belongs to a different server connection.");
     const info = await this.call("getSession", () => connection.client.session.get({ sessionID: session.sessionId }, this.requestOptions(signal)));
     const verified = this.handle(info, connection);
+    // Directory is part of the task binding as well as a session attribute.
+    // A native move requires explicit reattachment, not a silent task retarget.
     if (verified.sessionId !== session.sessionId || normalize(verified.directory) !== normalize(session.directory)) {
       throw new Error("OpenCode session identity or directory changed; reattach explicitly.");
     }
@@ -297,6 +339,8 @@ export class OpenCodeAdapter implements AgentAdapter {
 
   private requestOptions(signal?: AbortSignal): RequestOptions {
     const timeout = AbortSignal.timeout(this.timeoutMs);
+    // Give each request a fresh timeout while preserving cancellation from a
+    // longer-lived caller, such as a viewer's event subscription.
     return { signal: signal ? AbortSignal.any([signal, timeout]) : timeout };
   }
 

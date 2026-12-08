@@ -1,3 +1,8 @@
+/**
+ * Defines the product integration bundle connecting an adapter with optional
+ * client setup, dependencies, parent verification, and viewer factories.
+ */
+
 import type { AgentAdapter } from "../adapters/types.ts";
 import type { AgentTerminalTransport } from "../herdr/types.ts";
 import type { ParentContextResolver } from "../herdr/parent-context.ts";

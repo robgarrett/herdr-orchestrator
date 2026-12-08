@@ -1,3 +1,8 @@
+/**
+ * Starts the stdio MCP host and its registered fleet watcher, wiring shutdown
+ * to connection closure and signals while retaining durable coordinator state.
+ */
+
 import { parseArgs } from "node:util";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { createCoordinatorRuntime } from "../coordinator/runtime.ts";

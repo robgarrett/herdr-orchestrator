@@ -1,3 +1,8 @@
+/**
+ * Supplies OpenCode-specific MCP configuration and installation guidance.
+ * Keeps the main client's settings separate from generic installation policy.
+ */
+
 import { join } from "node:path";
 import type { ClientConfigurationOptions, ClientInstallation } from "../../distribution/client-types.ts";
 import { localMcpCommand } from "../../distribution/mcp-command.ts";

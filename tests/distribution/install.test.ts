@@ -1,10 +1,15 @@
+/**
+ * Tests component installation planning and application in isolated directories,
+ * covering conflicts, exact-plan validation, and human-confirmation boundaries.
+ */
+
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdtemp, mkdir, readFile, writeFile, realpath, lstat, symlink } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, writeFile, realpath, lstat, symlink, link, unlink, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
-import { test } from "node:test";
+import { after, test } from "node:test";
 import { applyInstallation, planInstallation, mcpConfiguration, describeInstallation } from "../../src/distribution/install.ts";
 import type { InstallOptions } from "../../src/distribution/install.ts";
 import { SHIPPED_MODS } from "../../src/distribution/files.ts";
@@ -12,6 +17,7 @@ import { loadOrchestratorConfig } from "../../src/coordinator/config.ts";
 
 async function destinations(): Promise<InstallOptions & { sandbox: string }> {
   const sandbox = await realpath(await mkdtemp(join(tmpdir(), "orchestrator-install-")));
+  after(() => rm(sandbox, { recursive: true, force: true }));
   const herdrHome = join(sandbox, "herdr");
   for (const name of SHIPPED_MODS) await mkdir(join(herdrHome, "mods", name), { recursive: true });
   return {
@@ -136,4 +142,121 @@ test("JSONC installation preserves commented model options while explicit JSON s
   const jsonPlan = await planInstallation({ ...await destinations(), components: ["orchestrator"] });
   const json = jsonPlan.files.find((file) => file.path === jsonPlan.configuration.config)!;
   assert.deepEqual(JSON.parse(json.data.toString()).adapters.opencode, {});
+});
+
+test("upgrade backs up installed assets and metadata, preserves settings/state, and retains unlisted files", async () => {
+  const options = await destinations();
+  await applyInstallation(await planInstallation(options));
+  const mod = join(options.herdrHome!, "mods/orchestration-new-menu/main.js");
+  const layout = join(options.herdrHome!, "layouts/orchestration.json");
+  const skill = join(options.skillRoot!, "herdr-orchestrator/SKILL.md");
+  const extra = join(options.herdrHome!, "mods/orchestration-new-menu/local-notes.txt");
+  await writeFile(mod, "LOCAL MOD EDIT");
+  await writeFile(layout, "LOCAL LAYOUT EDIT");
+  await writeFile(skill, "LOCAL SKILL EDIT");
+  await writeFile(options.mcpOutput!, "OLD MCP FRAGMENT");
+  await writeFile(options.configPath!, "MY SETTINGS");
+  await mkdir(join(options.sandbox, "state"));
+  await writeFile(options.statePath!, "MY DATABASE");
+  await writeFile(extra, "KEEP THIS");
+  const originals = new Map<string, Buffer>();
+  const plan = await planInstallation({ ...options, upgrade: true });
+  assert.deepEqual(plan.blockers, []);
+  assert.deepEqual(plan.preservedFiles, [options.configPath]);
+  assert.ok(!plan.files.some((file) => file.path === options.statePath || file.path === options.configPath));
+  for (const file of plan.files) {
+    const previous = file.previous;
+    assert.ok(previous);
+    originals.set(file.path, await readFile(file.path));
+    await assert.rejects(() => lstat(previous.backup), { code: "ENOENT" });
+  }
+  const preview = describeInstallation(plan);
+  assert.equal(preview.mode, "upgrade");
+  assert.ok(preview.replaceFiles.some((file) => file.path === mod && file.backup === `${mod}.herdr-backup`));
+  assert.deepEqual(preview.createFiles, []);
+  await applyInstallation(plan);
+  for (const file of plan.files) {
+    assert.deepEqual(await readFile(file.path), file.data);
+    assert.deepEqual(await readFile(file.previous!.backup), originals.get(file.path));
+  }
+  assert.equal(await readFile(options.configPath!, "utf8"), "MY SETTINGS");
+  assert.equal(await readFile(options.statePath!, "utf8"), "MY DATABASE");
+  assert.equal(await readFile(extra, "utf8"), "KEEP THIS");
+  const fragment = JSON.parse(await readFile(options.mcpOutput!, "utf8"));
+  assert.ok(fragment.mcp.servers.orchestrator.command.includes(join(await realpath(options.root), "bin/herdr-orchestrator-mcp.js")));
+
+  const next = await planInstallation({ ...options, upgrade: true, components: ["layout"] });
+  assert.ok(next.files.every((file) => file.previous?.backup.endsWith(".herdr-backup.1")));
+  await applyInstallation(next);
+  assert.equal(await readFile(`${mod}.herdr-backup`, "utf8"), "LOCAL MOD EDIT");
+  assert.deepEqual(await readFile(`${mod}.herdr-backup.1`), await readFile(mod));
+});
+
+test("upgrade refuses changed targets and raced backup names before replacing anything", async () => {
+  const options = { ...await destinations(), components: ["orchestrator"] as const };
+  await applyInstallation(await planInstallation(options));
+  const upgrade = { ...options, upgrade: true };
+  const plan = await planInstallation(upgrade);
+  await writeFile(options.mcpOutput!, "EDITED AFTER PREVIEW");
+  await assert.rejects(() => applyInstallation(plan), /inputs changed/);
+  for (const file of plan.files) {
+    if (file.previous) await assert.rejects(() => lstat(file.previous!.backup), { code: "ENOENT" });
+  }
+  const fresh = await planInstallation(upgrade);
+  const replacement = fresh.files.find((file) => file.path === options.mcpOutput)!;
+  await writeFile(replacement.previous!.backup, "EXISTING BACKUP");
+  await assert.rejects(() => applyInstallation(fresh), /inputs changed/);
+  assert.equal(await readFile(options.mcpOutput!, "utf8"), "EDITED AFTER PREVIEW");
+  assert.equal(await readFile(replacement.previous!.backup, "utf8"), "EXISTING BACKUP");
+});
+
+test("upgrade rejects symlinks, non-file targets, and collisions with protected state or backup paths", async () => {
+  const options = { ...await destinations(), components: ["orchestrator"] as const };
+  await applyInstallation(await planInstallation(options));
+  await unlink(options.mcpOutput!);
+  const outside = join(options.sandbox, "unrelated.json");
+  await writeFile(outside, "UNRELATED CONTENT");
+  await symlink(outside, options.mcpOutput!);
+  const linked = await planInstallation({ ...options, upgrade: true });
+  assert.ok(linked.blockers.some((message) => message.includes("regular file")));
+  await assert.rejects(() => applyInstallation(linked), /Install blocked/);
+  assert.equal(await readFile(outside, "utf8"), "UNRELATED CONTENT");
+  await unlink(options.mcpOutput!);
+  await mkdir(options.mcpOutput!);
+  assert.ok((await planInstallation({ ...options, upgrade: true })).blockers.some((message) => message.includes("regular file")));
+  await assert.rejects(() => planInstallation({ ...options, upgrade: true, statePath: options.configPath! }), /overlap/);
+  await assert.rejects(() => planInstallation({
+    ...options, upgrade: true, mcpOutput: join(options.sandbox, "config/installation.json.herdr-backup"),
+  }), /backup targets overlap/);
+});
+
+test("upgrade creates missing components and CLI previews without bypassing human confirmation", async () => {
+  const options = await destinations();
+  const plan = await planInstallation({ ...options, upgrade: true, components: ["orchestrator"] });
+  assert.deepEqual(plan.blockers, []);
+  assert.ok(plan.files.every((file) => !file.previous));
+  await applyInstallation(plan);
+  await loadOrchestratorConfig({ path: options.configPath! });
+  const exec = promisify(execFile);
+  const args = [
+    resolve("scripts/install.ts"), "--upgrade", "--orchestrator",
+    "--config-path", options.configPath!, "--state-path", options.statePath!, "--mcp-output", options.mcpOutput!,
+  ];
+  const preview = JSON.parse((await exec(process.execPath, args)).stdout);
+  assert.deepEqual(preview.preservedFiles, [options.configPath]);
+  assert.equal(preview.replaceFiles.length, 2);
+  await assert.rejects(() => exec(process.execPath, [...args, "--apply"]), /human interactive terminal/);
+  for (const file of preview.replaceFiles) await assert.rejects(() => lstat(file.backup), { code: "ENOENT" });
+});
+
+test("upgrading an asset does not modify user files hard-linked to its old contents", async () => {
+  const options = { ...await destinations(), components: ["layout"] as const };
+  await applyInstallation(await planInstallation(options));
+  const mod = join(options.herdrHome!, "mods/orchestration-new-menu/main.js");
+  await writeFile(mod, "PRESERVE LINKED CONTENT");
+  await mkdir(join(options.sandbox, "state"));
+  await link(mod, options.statePath!);
+  await applyInstallation(await planInstallation({ ...options, upgrade: true }));
+  assert.equal(await readFile(options.statePath!, "utf8"), "PRESERVE LINKED CONTENT");
+  assert.notEqual(await readFile(mod, "utf8"), "PRESERVE LINKED CONTENT");
 });

@@ -1,3 +1,8 @@
+/**
+ * Tests automatic lifecycle policy, session reuse, receipt-based completion,
+ * and continued manual handling of recovery or uncertain operations.
+ */
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { MemoryStateStore } from "../../src/state/memory-store.ts";

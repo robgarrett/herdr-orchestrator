@@ -1,3 +1,9 @@
+/**
+ * Coordinates durable task submission, capacity reservations, approvals, and
+ * agent lifecycle transitions. Claims precede external mutations; uncertain
+ * outcomes retain state for inspection instead of triggering automatic replay.
+ */
+
 import { randomUUID } from "node:crypto";
 import { isAbsolute, normalize } from "node:path";
 import type { AgentSession, CreateSessionOptions, MessagePage, MessageQuery, PromptReceipt, PromptOutcome } from "../adapters/types.ts";
@@ -92,6 +98,8 @@ export class CoordinatorEngine implements Coordinator {
         || (!fleet && input.coordinatorSessionId !== undefined)) {
         throw new CoordinatorError("Supply the registered main coordinatorSessionId for this domain; no task was queued.");
       }
+      // Snapshot ownership when queuing. Later registration/rebinding of the
+      // main agent must not silently move an existing task or its viewer.
       const owned = { ...task, ...(fleet?.owner ? { owner: fleet.owner } : {}) };
       tx.saveTask(owned);
       return owned;
@@ -165,6 +173,8 @@ export class CoordinatorEngine implements Coordinator {
   }
 
   private reserve(tx: StateTransaction, task: Task): void {
+    // Capacity follows durable reservations, not the latest "working" report.
+    // A blocked or uncertain worker may still be active and must retain its slot.
     if (!task.slotReserved && tx.listTasks().filter((candidate) => candidate.slotReserved).length >= this.options.maxWorkingDelegates) {
       throw new CapacityError("Working-delegate limit reached; blocked and uncertain tasks also reserve slots.");
     }
@@ -179,6 +189,8 @@ export class CoordinatorEngine implements Coordinator {
       if (task.status !== "queued" || task.promptDelivered) throw new CoordinatorError("Task is not queued for dispatch.");
       this.reserve(tx, task);
       const kind = task.worktree?.phase === "planned" ? "workspace.create" : task.session ? "agent.send" : "agent.start";
+      // Reserve capacity in the same transaction that creates the operation.
+      // Competing dispatchers must see the reservation before either makes I/O.
       tx.saveTask({
         ...task, status: "waiting-for-user", slotReserved: true, updatedAt: this.now(),
         operation: { action: this.action(task, kind), phase: "approval" },
@@ -189,6 +201,9 @@ export class CoordinatorEngine implements Coordinator {
 
   /** Authorizes each mutation separately. At most worktree creation + session creation + initial send. */
   private async drive(taskId: string): Promise<void> {
+    // A fresh task needs at most three separately authorized mutations:
+    // prepare its worktree, create its session, then send its initial brief.
+    // Stop at a pending decision instead of holding a transaction while waiting.
     for (let step = 0; step < 3; step++) {
       const snapshot = await this.task(taskId);
       const operation = snapshot.operation;
@@ -209,6 +224,8 @@ export class CoordinatorEngine implements Coordinator {
             const { operation: _operation, ...rest } = task;
             const previous = action.kind === "task.reconcile"
               ? action.details?.previousOperation as TaskOperation | undefined : undefined;
+            // Denying recovery must restore the unresolved operation that
+            // preceded it; denial is not evidence that native work stopped.
             tx.saveTask({
               ...rest,
               ...(previous === undefined ? {} : { operation: previous }),
@@ -220,6 +237,9 @@ export class CoordinatorEngine implements Coordinator {
         });
         return;
       }
+      // Approval may outlive the snapshot above or be observed by several
+      // processes. Recheck its exact inputs and claim execution atomically;
+      // only the process that changes approval -> executing may perform I/O.
       const claimed = await this.store.transaction((tx) => {
         const task = this.require(tx, taskId);
         if (task.operation?.action.id !== action.id || task.operation.phase !== "approval") return undefined;
@@ -286,6 +306,8 @@ export class CoordinatorEngine implements Coordinator {
             const prepared: Task = { ...rest, worktree: { ...task.worktree!, phase: "ready" }, updatedAt: this.now() };
             tx.saveTask({ ...prepared, operation: { action: this.action(prepared, "agent.start"), phase: "approval" } });
           } else if (action.kind === "agent.start") {
+            // Session creation does not authorize prompt delivery. Persist the
+            // new handle and request a distinct approval for the initial send.
             const created: Task = { ...rest, session: session!, updatedAt: this.now(), status: "waiting-for-user" };
             tx.saveTask({ ...created, operation: { action: this.action(created, "agent.send"), phase: "approval" } });
           } else {
@@ -298,6 +320,9 @@ export class CoordinatorEngine implements Coordinator {
           }
         });
       } catch (error) {
+        // Failure may mean the external mutation succeeded but its response
+        // was lost. Preserve the claim/slot as uncertain instead of requeuing:
+        // retrying could duplicate a session, prompt, or workspace operation.
         await this.store.transaction((tx) => {
           const task = this.require(tx, taskId);
           if (task.operation?.action.id !== action.id) return;
@@ -356,6 +381,9 @@ export class CoordinatorEngine implements Coordinator {
       try { outcome = await adapter.getPromptOutcome(snapshot.session, snapshot.promptReceipt); }
       catch { /* Missing proof never becomes completion. */ }
     }
+    // Native reads happen outside the transaction. Apply their result only if
+    // this is still the same session, turn, and task revision; a concurrent
+    // follow-up or operation must not inherit stale completion evidence.
     return this.store.transaction((tx) => {
       const task = this.require(tx, taskId);
       if (task.operation || JSON.stringify(task.session) !== JSON.stringify(snapshot.session)
@@ -366,14 +394,20 @@ export class CoordinatorEngine implements Coordinator {
         updated = { ...updated, status: "working", slotReserved: true, observedWorking: true };
       } else if ((status.state === "idle" || status.state === "error")
         && (outcome === "succeeded" || outcome === "interrupted" || outcome === "failed")) {
+        // "Review" means execution has ended, not that the user's goal passed.
+        // Failed/interrupted runs also release capacity but retain a review issue.
         updated = { ...updated, status: "review", slotReserved: false,
           ...(outcome !== "succeeded" ? { issue: `Native execution ${outcome}; review the result before continuing.` } : {}) };
       } else if (status.state === "idle" && task.promptDelivered
         && !task.promptReceipt && (task.observedWorking || task.interruptRequested)) {
+        // Older adapters without receipts need an observed work/interrupt
+        // transition. Receipt-capable adapters must use correlated proof above.
         updated = { ...updated, status: "review", slotReserved: false };
       } else if (status.state === "idle" && task.status === "review") {
         updated = { ...updated, slotReserved: false };
       } else {
+        // Idle without evidence of this turn's execution can be a queue race.
+        // Keep the reservation until completion can be verified or reconciled.
         updated = {
           ...updated, status: "waiting-for-user", slotReserved: true,
           issue: status.state === "idle"
@@ -440,6 +474,8 @@ export class CoordinatorEngine implements Coordinator {
         throw new CoordinatorError("Follow-up requires an inactive task in review and an intact workspace.");
       }
       const { promptReceipt: _receipt, interruptRequested: _interrupt, issue: _issue, ...rest } = task;
+      // A new turn reuses the native session but not its old completion evidence.
+      // Retain prior briefs for review while dispatch handles the new send.
       tx.saveTask({
         ...rest, brief, previousBriefs: [...(task.previousBriefs ?? []), task.brief],
         turn: (task.turn ?? 1) + 1, promptDelivered: false, observedWorking: false,
@@ -555,6 +591,8 @@ export class CoordinatorEngine implements Coordinator {
 
   private async recovered(task: Task, action: ActionRequest): Promise<Task> {
     let previous = action.details?.previousOperation as TaskOperation | undefined;
+    // A recovery request can itself lose its acknowledgement. Unwrap nested
+    // recovery attempts to inspect the original operation and its owner.
     while (previous?.action.kind === "task.reconcile") {
       previous = previous.action.details?.previousOperation as TaskOperation | undefined;
     }
@@ -568,6 +606,9 @@ export class CoordinatorEngine implements Coordinator {
     this.validateHandle(task, session);
     const status = await adapter.getStatus(session);
     const { operation: _operation, issue: _issue, ...rest } = task;
+    // An uncertain send is treated as potentially delivered after human-approved
+    // reconciliation. This deliberately favors inspection over replaying a brief
+    // that the native agent may already have executed.
     const delivered = task.promptDelivered || previous?.action.kind === "agent.send" || status.state === "working";
     return {
       ...rest, session, agentStatus: status, promptDelivered: Boolean(delivered), updatedAt: this.now(),

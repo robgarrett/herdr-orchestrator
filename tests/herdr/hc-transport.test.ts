@@ -1,3 +1,8 @@
+/**
+ * Tests the hc transport's literal command arguments, response validation, and
+ * local terminal operations using a fake subprocess runner.
+ */
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { NodeCommandRunner } from "../../src/herdr/command-runner.ts";

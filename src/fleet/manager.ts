@@ -1,3 +1,9 @@
+/**
+ * Binds an existing main coordinator session, observes worker transitions, and
+ * delivers durable batched wakeups. Ambiguous sends require inspection rather
+ * than automatic redelivery that could duplicate coordinator work.
+ */
+
 import { randomUUID } from "node:crypto";
 import type { CoordinatorEngine } from "../coordinator/engine.ts";
 import { CoordinatorError } from "../coordinator/errors.ts";
@@ -53,6 +59,9 @@ export class FleetManager {
       if (old && JSON.stringify(old.target) !== JSON.stringify(target)) {
         throw new CoordinatorError("Fleet already has a coordinator target. Disable and explicitly migrate its state before rebinding.");
       }
+      // Native attachment and parent verification awaited I/O before this
+      // transaction. Reject a concurrent ownership change instead of overwriting
+      // a newer binding with the now-stale presentation snapshot.
       if (JSON.stringify(old?.owner) !== JSON.stringify(before?.owner)) throw new CoordinatorError("Coordinator binding changed; inspect and register again.");
       const owner = {
         id: old?.owner?.id ?? randomUUID(), session: target,
@@ -86,6 +95,9 @@ export class FleetManager {
       const observed = { ...record.observed };
       const pending = [...record.pending];
       for (const task of tx.listTasks(this.domain)) {
+        // Exclude refresh timestamps from the signature: polling unchanged work
+        // must not generate a fresh notification on every fleet pass. Include
+        // turn so a later execution with the same final status is still new.
         const signature = JSON.stringify({
           turn: task.turn ?? 1, status: task.status, operation: task.operation?.phase,
           native: task.agentStatus?.state, reason: task.agentStatus?.state === "blocked" ? task.agentStatus.reason : undefined,
@@ -117,6 +129,9 @@ export class FleetManager {
           || current.wake?.phase === "pending" || current.wake?.phase === "sending" || current.wake?.phase === "uncertain") return;
         const batch = current.pending.slice(0, 50);
         if (!batch.length) return;
+        // Move notices into a durable wake in one transaction. Other watchers
+        // see either the original queue or this exact pending message, never a
+        // gap where notices are removed but their delivery identity is lost.
         tx.saveFleet({
           ...current, pending: current.pending.slice(batch.length),
           wake: {
@@ -130,6 +145,8 @@ export class FleetManager {
     const wake = record?.wake;
     if (!record?.enabled || !wake || wake.phase !== "pending") return;
     const adapter = this.policy.resolveSession(record.target);
+    // The coordinator may have become busy after the batch was assembled, or
+    // this pending wake may be from an earlier pass. Check readiness again.
     if ((await adapter.getStatus(record.target)).state !== "idle") return;
     const action: ActionRequest = {
       id: wake.id, kind: "agent.send", summary: `Wake existing coordinator for domain ${this.domain}`,
@@ -139,6 +156,9 @@ export class FleetManager {
     const decision = await this.gate.request(action);
     if (decision.requestId !== action.id) throw new CoordinatorError("Fleet authorization identity mismatch.");
     if (!decision.approved) return;
+    // An approved wake can be observed by multiple hosts. Compare both target
+    // and message before claiming it, then persist "sending" before sendPrompt.
+    // That claim prevents another host from delivering the same batch.
     const claimed = await this.store.transaction((tx) => {
       const current = tx.getFleet(this.domain);
       if (!current?.enabled || current.wake?.id !== wake.id || current.wake.phase !== "pending"
@@ -151,6 +171,9 @@ export class FleetManager {
       await adapter.sendPrompt(record.target, wake.text);
       await this.finishWake(wake.id, "sent");
     } catch {
+      // We cannot distinguish a rejected send from a lost acknowledgement here.
+      // Keep the wake out of automatic delivery until a human inspects the main
+      // session; resending could cause the coordinator to act twice.
       await this.finishWake(wake.id, "uncertain");
     }
   }
@@ -174,6 +197,9 @@ export class FleetManager {
         throw new CoordinatorError("No matching uncertain fleet wake.");
       }
       if (record.wake.phase === "sending" && record.wake.ownerPid) {
+        // Signal 0 probes existence without terminating the owner. Only ESRCH
+        // proves absence; permission errors or a live PID cannot justify taking
+        // over a send that may still be in progress.
         try { process.kill(record.wake.ownerPid, 0); }
         catch (error) {
           if ((error as NodeJS.ErrnoException).code === "ESRCH") {

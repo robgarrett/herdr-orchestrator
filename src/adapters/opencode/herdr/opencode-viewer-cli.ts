@@ -1,3 +1,8 @@
+/**
+ * Runs the terminal-based viewer for one existing, server-bound OpenCode session.
+ * Handles input, cancellation, and terminal cleanup without forwarding prompts.
+ */
+
 import { parseArgs } from "node:util";
 import { createOpenCodeSessionReader } from "./opencode-reader.ts";
 import { renderSessionViewer, statusReport, viewerTitleReport } from "../../../herdr/viewer-renderer.ts";

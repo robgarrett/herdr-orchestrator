@@ -36,9 +36,10 @@ and mods, not this documentation image.
 ## Requirements
 
 - Node.js **24+** and npm.
-- A compatible OpenCode V2 **2.4.4** installation, running shared service, and
-  authenticated/configured model provider for worker execution. Other versions
-  need compatibility verification; capability listing does not prove readiness.
+- An OpenCode V2 installation, running shared service, and authenticated/configured
+  model provider for worker execution. Discovery uses the installed service without
+  an exact-version filter. Version 2.4.4 was used for validation; newer versions
+  still need compatibility verification. Capability listing does not prove readiness.
 - Herdr app/core for the layout or viewers. The layout was cloned from `main`
   0.1.20; viewers were developed with core 0.1.23. Verify custom mods against the
   consumer's installed runtime. Shipped `sheet-side`, `sheet-tabs`, `sheet-pane`,
@@ -115,6 +116,93 @@ deletion or rollback. Do not run concurrent installers.
 The installer does **not** copy the backend into another hidden location:
 the npm installation already contains it. It installs its config and connection
 instructions, and verifies that its pinned runtime dependencies are available.
+
+### Upgrade an existing installation
+
+There are two separate steps: update the npm package for new MCP/backend code,
+then upgrade the files setup previously installed:
+
+```sh
+npm install -g @robgarrett/herdr-orchestrator@VERSION
+herdr-orchestrator-setup --upgrade
+herdr-orchestrator-setup --upgrade --apply
+```
+
+Replace `VERSION` with the reviewed release. `--upgrade` alone only previews;
+`--apply` requires a human to type the displayed `upgrade:...` confirmation.
+Use the same component and path flags as the original installation, especially
+for custom config, state, or Herdr locations. Omitted component flags select all
+three components. Missing targets are installed, so a layout-only installation
+should use `--upgrade --layout` to upgrade just its visuals.
+
+Upgrade backs up each existing file it replaces next to that file, using
+`.herdr-backup`, `.herdr-backup.1`, and so on without overwriting earlier backups.
+The preview lists replacement and backup paths. All backups are written before
+any replacements. Listed layout/mod files, skill files, installation metadata,
+and the generated MCP fragment are refreshed, including locally edited copies.
+Unlisted files are retained; obsolete files are not automatically deleted.
+
+**Existing orchestrator config and the state database are never overwritten.**
+New default settings are not automatically merged into your config. If no config
+exists, setup creates the default one. Review/merge the regenerated MCP fragment
+yourself, validate the Herdr mods, and restart/reconnect the MCP host to load the
+updated backend. Setup does not install npm packages, merge OpenCode settings,
+start services, or switch layouts.
+
+**The setup script's location determines the source, not your working directory.**
+Running the globally installed `herdr-orchestrator-setup` uses that npm package.
+Running `node scripts/install.ts --upgrade --apply` from a dev checkout copies
+development assets and points the + menu, skill metadata, and generated MCP
+fragment at the checkout. It does not update the global npm package; keep that
+checkout in place if you deliberately choose this workflow.
+
+Do not run installers concurrently. A failure can leave partial changes and
+backups for manual inspection; there is no automatic rollback. To restore a
+file, stop the relevant host/app activity, inspect its listed backup, and copy
+it back manually. Review the preview again before retrying after a failure.
+
+### Remove deployed files
+
+First stop all orchestrator/MCP processes and select another Herdr layout.
+Then preview removal and confirm it separately:
+
+```sh
+herdr-orchestrator-uninstall
+herdr-orchestrator-uninstall --apply
+```
+
+From a source checkout, use `node scripts/uninstall.ts` instead. Reuse your
+original `--herdr-home`, `--config-path`, `--state-path`, `--mcp-output`, and
+`--client` flags if you customized them during setup. `--layout` removes only
+the visuals; `--orchestrator` removes only the runtime files. With neither flag,
+both are selected.
+
+The preview lists exact deletion targets. `--apply` requires you to type the
+displayed `uninstall:...` phrase in a real terminal; there is no `--yes`.
+The command permanently removes:
+
+- This project's five `orchestration-*` mod directories, **including all local
+  files and backups inside them**, and the `orchestration.json` layout.
+- The selected orchestrator config and SQLite database, including its
+  `-wal`, `-shm`, and `-journal` sidecars.
+- The generated MCP fragment and setup receipt, when the receipt matches the
+  selected config, state, and fragment paths. Without a receipt the fragment
+  is retained for manual inspection/removal.
+
+Herdr's built-in mods, unrelated files, skills, and adjacent layout/config
+backups remain. Symlink targets/ancestors and symlinks inside removed directories
+are refused. Changed targets require another preview. There is no automatic
+rollback; inspect remaining files if a deletion fails.
+
+**The global npm package and agent config files are not changed.** The script
+reminds you to remove MCP entries referencing this package from each agent
+configuration yourself (normally `mcp.servers.orchestrator` in OpenCode).
+Remove unwanted skills and skill-source references manually too. If you also
+want to remove the npm package, do that separately after cleaning up references:
+
+```sh
+npm uninstall -g @robgarrett/herdr-orchestrator
+```
 
 ## 4. Connect OpenCode
 

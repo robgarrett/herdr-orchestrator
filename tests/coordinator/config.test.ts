@@ -1,3 +1,8 @@
+/**
+ * Tests configuration defaults, file parsing, and strict setting validation so
+ * unsupported or malformed inputs cannot silently become effective policy.
+ */
+
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { mkdtemp, writeFile } from "node:fs/promises";

@@ -1,3 +1,8 @@
+/**
+ * Defines Herdr terminal handles, launch options, status snapshots, and transport
+ * contracts, keeping terminal presentation separate from native session history.
+ */
+
 export interface TerminalHandle {
   readonly address: string;
   readonly machine?: string;

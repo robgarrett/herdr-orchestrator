@@ -1,3 +1,8 @@
+/**
+ * Tests in-memory task persistence and record filtering used by coordinator
+ * tests without relying on a filesystem-backed database.
+ */
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Task } from "../../src/coordinator/types.ts";

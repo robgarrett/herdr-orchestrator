@@ -1,3 +1,9 @@
+/**
+ * Persists approval requests and decisions against their exact action inputs.
+ * Applies configured lifecycle policy while retaining separate human decisions
+ * for operations that cannot be authorized automatically.
+ */
+
 import type { CoordinatorStateStore } from "../state/types.ts";
 import type { ActionRequest, ApprovalDecision, ApprovalGate, ApprovalRecord } from "./approval.ts";
 

@@ -1,3 +1,8 @@
+/**
+ * Tests owned Git worktree creation and cleanup guards in temporary repositories,
+ * including engine ordering and preservation of dirty, ignored, or unmerged work.
+ */
+
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { mkdtemp, realpath, writeFile, mkdir, symlink, readFile } from "node:fs/promises";

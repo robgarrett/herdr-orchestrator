@@ -1,3 +1,8 @@
+/**
+ * Defines coordinator ownership and verified Herdr parent snapshots, plus the
+ * identity comparison used to keep tasks bound to their originating coordinator.
+ */
+
 import type { AgentSession } from "../adapters/types.ts";
 
 export interface HerdrParentBinding {

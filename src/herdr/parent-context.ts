@@ -1,3 +1,8 @@
+/**
+ * Defines parent-verification contracts and fingerprints terminal process
+ * identity so viewers can remain attached to an explicitly verified coordinator.
+ */
+
 import { createHash } from "node:crypto";
 import type { AgentSession } from "../adapters/types.ts";
 import type { HerdrParentBinding } from "../coordinator/ownership.ts";

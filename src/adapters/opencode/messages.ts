@@ -1,3 +1,8 @@
+/**
+ * Projects native OpenCode messages into generic conversational text and encodes
+ * pagination cursors bound to their originating session and server identity.
+ */
+
 import type { SessionMessageInfo } from "@opencode/client";
 import type { AgentMessage, AgentSession } from "../types.ts";
 

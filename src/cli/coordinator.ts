@@ -1,3 +1,9 @@
+/**
+ * Exposes operator commands for task lifecycle, fleet management, presentation,
+ * and agent-menu integration. Human-only decisions use terminal confirmation;
+ * commands delegate execution and persistence to the appropriate services.
+ */
+
 import { parseArgs } from "node:util";
 import { createInterface } from "node:readline/promises";
 import { readAgentMenu } from "../herdr/agent-menu.ts";
@@ -24,6 +30,7 @@ async function main(): Promise<void> {
       adapter: { type: "string" }, model: { type: "string" }, variant: { type: "string" },
       instructions: { type: "string" }, session: { type: "string" },
       space: { type: "string" }, parent: { type: "string" },
+      since: { type: "string" }, program: { type: "string" }, timeout: { type: "string" },
       worktree: { type: "boolean" }, apply: { type: "boolean" },
       "coordinator-session": { type: "string" }, "adopt-unowned": { type: "boolean" },
     },
@@ -32,6 +39,8 @@ async function main(): Promise<void> {
     console.log(`Usage: npm run coordinator -- COMMAND [ID] [--config PATH] [--state PATH]
 Commands:
   agent-menu (read only; lists only explicit adapters; no config means no agents)
+  agent-rename --space SPACE_ID --title TEXT --since MS [--program NAME] [--timeout MS]
+    (titles the one agent session just launched in that space; ambiguity is refused)
   list | get ID | approvals | results ID
   submit --directory ABSOLUTE --title TEXT --brief TEXT [--adapter ID] [--model ID] [--variant VALUE] [--instructions TEXT]
   dispatch ID | tick | refresh ID | interrupt ID | stop ID | resume ID | retry ID | complete ID
@@ -57,6 +66,36 @@ Sweep removal and uncertain recovery always require a human terminal.`);
       throw new Error("agent-menu accepts only --config PATH.");
     }
     console.log(JSON.stringify(await readAgentMenu(values.config)));
+    return;
+  }
+  if (command === "agent-rename") {
+    const accepted = ["config", "space", "title", "since", "program", "timeout"];
+    if (positionals.length !== 1 || Object.keys(values).some((key) => !accepted.includes(key))) {
+      throw new Error("agent-rename accepts only --config, --space, --title, --since, --program, and --timeout.");
+    }
+    if (!values.space || !values.title || !values.since) throw new Error("agent-rename requires --space, --title, and --since.");
+    // Like agent-menu this is a light path: explicit adapters only, no state database.
+    const [{ loadOrchestratorConfig }, { createAdapterRegistry }, { HcTerminalTransport }, { renameLaunchedAgent }] = await Promise.all([
+      import("../coordinator/config.ts"), import("../adapters/index.ts"),
+      import("../herdr/hc-transport.ts"), import("../herdr/agent-rename.ts"),
+    ]);
+    const loaded = await loadOrchestratorConfig(values.config === undefined ? {} : { path: values.config });
+    const registry = createAdapterRegistry();
+    const configured = new Set(Object.keys(loaded.config.adapters));
+    const outcome = await renameLaunchedAgent({
+      spaceId: values.space, title: values.title, sinceMs: Number(values.since),
+      ...(values.program === undefined ? {} : { program: values.program }),
+      ...(values.timeout === undefined ? {} : { timeoutMs: Number(values.timeout) }),
+    }, {
+      transport: new HcTerminalTransport(),
+      // Menu-only products without a shipped integration are unsupported, not errors.
+      resolveAdapter: (id) => {
+        if (!configured.has(id)) return undefined;
+        try { return registry.get(id); } catch { return undefined; }
+      },
+    });
+    console.log(JSON.stringify(outcome));
+    if (outcome.status !== "renamed") process.exitCode = 1;
     return;
   }
   const allowed = ["list", "get", "approvals", "results", "submit", "dispatch", "tick", "refresh", "interrupt", "stop", "resume", "retry", "complete", "approve", "deny", "reconcile", "viewer", "viewer-status", "viewer-rebind", "send", "sweep", "fleet-register", "fleet-status", "fleet-pause", "fleet-tick", "fleet-watch", "fleet-ack"];

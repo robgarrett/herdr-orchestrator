@@ -1,3 +1,8 @@
+/**
+ * Implements coordinator task, approval, and fleet storage in memory for tests
+ * and development; records do not survive process restarts.
+ */
+
 import type { Task } from "../coordinator/types.ts";
 import type { ApprovalRecord } from "../coordinator/approval.ts";
 import type { FleetRecord } from "../fleet/types.ts";

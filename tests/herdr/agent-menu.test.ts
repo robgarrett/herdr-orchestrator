@@ -1,3 +1,8 @@
+/**
+ * Tests config-backed chooser data and launch wiring, including installation
+ * references, disabled agents, space-derived titles, and non-agent menu actions.
+ */
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { mkdtemp, readFile, readdir, writeFile } from "node:fs/promises";
@@ -10,6 +15,9 @@ import { runInNewContext } from "node:vm";
 
 const { configuredChoices, loadConfiguredChoices } = await import(new URL(
   "../../herdr/mods/orchestration-new-menu/choices.js", import.meta.url,
+).href);
+const { sessionTitle } = await import(new URL(
+  "../../herdr/mods/orchestration-new-menu/rename.js", import.meta.url,
 ).href);
 
 test("agent menu reads only adapters keys, not allowed/default adapters or native defaults", async () => {
@@ -138,6 +146,8 @@ test("chooser renders non-agent actions with no config and refuses disabled agen
     panes: () => [{ tab: "tab-1", focused: true, cwd: "/live/repository" }],
     openOverlay: (options: unknown) => overlays.push(options),
     run: (...args: unknown[]) => calls.push(args), closeOverlay: () => {},
+    sessionTitle, requestSessionRename: () => { throw new Error("An unnamed space must not request a rename."); },
+    readTextFile: () => null, exec: () => null, appHome: () => "/herdr",
   });
   const menu = new Menu();
   menu.init({}, { focus_handle: () => ({ focus() {} }) });
@@ -164,6 +174,45 @@ test("chooser renders non-agent actions with no config and refuses disabled agen
       height: action === "new" ? 280 : 480,
       props: { space: "space-1", folder: "/live/repository", action },
     });
+  }
+});
+
+test("launching an agent titles its session after its space, and '~' or remote spaces pass no name", async () => {
+  const source = await readFile(resolve("herdr/mods/orchestration-new-menu/main.js"), "utf8");
+  const launch = (space: Record<string, unknown>) => {
+    const calls: unknown[] = [];
+    const renames: Record<string, unknown>[] = [];
+    const Menu = runInNewContext(`${source.replace(/^import .*;\n/gm, "").replace("export default class", "class")}\nNewMenu;`, {
+      View: class {}, InputState: { new: () => ({ value: () => "" }) },
+      checking: () => true, props: () => ({ overlay: "popup" }),
+      spaces: () => [{ active: true, ...space }], focused: () => ({ space: space.id }),
+      run: (...args: unknown[]) => calls.push(args), closeOverlay: () => {},
+      sessionTitle, requestSessionRename: (request: Record<string, unknown>) => renames.push(request),
+      readTextFile: "read-text-file", exec: "exec", appHome: "app-home",
+    });
+    const menu = new Menu();
+    menu.init({}, { focus_handle: () => ({ focus() {} }) });
+    menu.start({ key: "opencode", installed: true, run: ["opencode", "--fixture"] });
+    return { calls, renames };
+  };
+  const named = launch({ id: "space-1", name: "Payments" });
+  assert.deepEqual(JSON.parse(JSON.stringify(named.calls)), [["tab.new", { space: "space-1", argv: ["opencode", "--fixture"] }]]);
+  assert.equal(named.renames.length, 1);
+  const request = named.renames[0]!;
+  assert.equal((request.space as { id: string }).id, "space-1");
+  assert.deepEqual((request.agent as { run: string[] }).run, ["opencode", "--fixture"]);
+  assert.equal(typeof request.sinceMs, "number");
+  // The generic statement is converted by the installed coordinator, not typed into the terminal.
+  assert.equal(request.readTextFile, "read-text-file");
+  assert.equal(request.exec, "exec");
+  assert.equal(request.appHome, "app-home");
+  for (const space of [
+    { id: "space-1", name: "~" }, { id: "space-1" },
+    { id: "space-1", name: "Payments", machine: "remote-machine" },
+  ]) {
+    const skipped = launch(space);
+    assert.equal(skipped.calls.length, 1);
+    assert.deepEqual(skipped.renames, []);
   }
 });
 

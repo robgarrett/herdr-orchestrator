@@ -6,6 +6,6 @@
     "outDir": "build/npm",
     "rewriteRelativeImportExtensions": true
   },
-  "include": ["src/**/*.ts", "scripts/install.ts"],
+  "include": ["src/**/*.ts", "scripts/install.ts", "scripts/uninstall.ts"],
   "exclude": ["tests", "build", "node_modules"]
 }

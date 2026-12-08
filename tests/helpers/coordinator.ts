@@ -1,3 +1,8 @@
+/**
+ * Builds a coordinator test harness with configurable synthetic agent behavior,
+ * recorded calls, approvals, state, and optional viewer support.
+ */
+
 import { AdapterRegistry } from "../../src/adapters/registry.ts";
 import type { AgentAdapter, AgentSession, AgentStatus, CreateSessionOptions } from "../../src/adapters/types.ts";
 import { parseOrchestratorConfig } from "../../src/coordinator/config.ts";
@@ -38,7 +43,7 @@ export function coordinatorHarness(options: {
     id: "opencode", displayName: "Fixture",
     capabilities: () => ({
       createSession: true, resumeSession: true, sendPrompt: true, getStatus: true,
-      getMessages: true, interrupt: true, events: false,
+      getMessages: true, interrupt: true, events: false, renameSession: false,
     }),
     async createSession(input) {
       calls.push({ method: "create", options: input });

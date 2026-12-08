@@ -1,3 +1,8 @@
+/**
+ * Tests scheduling, capacity, approvals, and task lifecycle transitions with
+ * synthetic adapters, including concurrent claims and uncertain-operation recovery.
+ */
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DurableApprovalGate } from "../../src/coordinator/durable-approval.ts";

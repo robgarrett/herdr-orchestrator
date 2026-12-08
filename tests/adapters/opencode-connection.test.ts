@@ -1,3 +1,8 @@
+/**
+ * Tests lazy OpenCode connection discovery and endpoint handling, including
+ * concurrent callers, without depending on a running native agent service.
+ */
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createOpenCodeConnectionProvider } from "../../src/adapters/opencode/connection.ts";
@@ -8,7 +13,7 @@ test("discovery is lazy and shares one healthy endpoint across concurrent caller
   const provider = createOpenCodeConnectionProvider({
     discover: async (options) => {
       discoveries++;
-      assert.equal(options?.version, "2.4.4");
+      assert.equal(options?.version, undefined, "discovery must accept the installed service without a version filter");
       return { url: "http://127.0.0.1:4096", auth: undefined };
     },
     fetch: async () => { throw new Error("Should not request anything merely to construct a client"); },
@@ -22,8 +27,8 @@ test("discovery is lazy and shares one healthy endpoint across concurrent caller
 test("missing services are not started; a later explicit call can retry discovery", async () => {
   let discoveries = 0;
   const provider = createOpenCodeConnectionProvider({ discover: async () => { discoveries++; return undefined; } });
-  await assert.rejects(provider, /No compatible running/);
-  await assert.rejects(provider, /No compatible running/);
+  await assert.rejects(provider, /No running OpenCode service/);
+  await assert.rejects(provider, /No running OpenCode service/);
   assert.equal(discoveries, 2);
 });
 

@@ -1,3 +1,8 @@
+/**
+ * Tests explicit coordinator-parent verification from session reports and
+ * terminal identity rather than current focus or shared-space assumptions.
+ */
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { OpenCodeParentContext } from "../../src/adapters/opencode/herdr/parent-context.ts";

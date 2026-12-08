@@ -1,3 +1,8 @@
+/**
+ * Exercises the operator CLI in separate processes with temporary state,
+ * checking persisted requests and refusal of invalid configuration or piped approvals.
+ */
+
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { mkdtemp, stat, writeFile } from "node:fs/promises";

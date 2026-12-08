@@ -1,4 +1,10 @@
-import { lstat, mkdir, readFile, realpath, writeFile } from "node:fs/promises";
+/**
+ * Plans and applies component-based installation and backed-up upgrades of
+ * Herdr assets, configuration, and skills. Preserves existing runtime settings
+ * and state during upgrades without merging unrelated client settings.
+ */
+
+import { lstat, mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, resolve, parse, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -12,6 +18,7 @@ import type { ClientConfigurationOptions } from "./client-types.ts";
 export type InstallComponent = "layout" | "orchestrator" | "skill";
 export interface InstallOptions {
   readonly root: string;
+  readonly upgrade?: boolean;
   readonly components?: readonly InstallComponent[];
   readonly herdrHome?: string;
   readonly skillRoot?: string;
@@ -28,6 +35,7 @@ interface InstallFile {
   readonly path: string;
   readonly data: Buffer;
   readonly sha256: string;
+  readonly previous?: { readonly sha256: string; readonly backup: string };
 }
 
 export interface InstallPlan {
@@ -38,6 +46,7 @@ export interface InstallPlan {
   readonly files: readonly InstallFile[];
   readonly blockers: readonly string[];
   readonly notes: readonly string[];
+  readonly preservedFiles: readonly string[];
   readonly configuration: {
     readonly node: string; readonly config: string; readonly state: string;
     readonly mcpFragment?: ReturnType<typeof mcpConfiguration>;
@@ -55,12 +64,20 @@ export function mcpConfiguration(
 }
 
 function fingerprint(files: readonly InstallFile[], directories: readonly string[], components: readonly InstallComponent[]): string {
-  return sha256(JSON.stringify({ directories, components, files: files.map((file) => ({ path: file.path, sha256: sha256(file.data) })) }));
+  return sha256(JSON.stringify({ directories, components, files: files.map((file) => ({
+    path: file.path, sha256: sha256(file.data), previous: file.previous,
+  })) }));
 }
 
-async function targetBlockers(path: string): Promise<string[]> {
+export async function targetBlockers(path: string, allowExisting?: "file" | "directory"): Promise<string[]> {
   const blockers: string[] = [];
-  if (await exists(path)) blockers.push(`Destination already exists (no overwrite): ${path}`);
+  if (await exists(path)) {
+    const stat = await lstat(path);
+    if (!allowExisting) blockers.push(`Destination already exists (no overwrite): ${path}`);
+    else if (stat.isSymbolicLink() || !(allowExisting === "file" ? stat.isFile() : stat.isDirectory())) {
+      blockers.push(`Destination must be a regular ${allowExisting}, not a symlink or another type: ${path}`);
+    }
+  }
   let parent = dirname(path);
   while (parent !== parse(parent).root) {
     if (await exists(parent)) {
@@ -75,10 +92,7 @@ async function targetBlockers(path: string): Promise<string[]> {
   return blockers;
 }
 
-/** Planning does not create destinations, install dependencies, start services, or run app commands. */
-export async function planInstallation(options: InstallOptions): Promise<InstallPlan> {
-  if (Number(process.versions.node.split(".")[0]) < 24) throw new Error("Node.js 24 or newer is required.");
-  const root = await realpath(options.root);
+export function installationPaths(options: InstallOptions) {
   const integrations = options.integrations;
   const clientId = options.clientId ?? DEFAULT_INTEGRATION_ID;
   const client = (integrations?.createClients() ?? createClientInstallationRegistry()).get(clientId);
@@ -90,16 +104,30 @@ export async function planInstallation(options: InstallOptions): Promise<Install
   const config = resolve(options.configPath ?? join(configHome, "herdr-orchestrator/orchestrator.jsonc"));
   const state = resolve(options.statePath ?? join(stateHome, "herdr-orchestrator/state.sqlite"));
   const mcpOutput = resolve(options.mcpOutput ?? join(dirname(config), client.mcpFileName));
+  return { clientId, client, herdrHome, skillRoot, config, state, mcpOutput };
+}
+
+/** Planning does not create destinations, install dependencies, start services, or run app commands. */
+export async function planInstallation(options: InstallOptions): Promise<InstallPlan> {
+  if (Number(process.versions.node.split(".")[0]) < 24) throw new Error("Node.js 24 or newer is required.");
+  const root = await realpath(options.root);
+  const integrations = options.integrations;
+  const { clientId, client, herdrHome, skillRoot, config, state, mcpOutput } = installationPaths(options);
   const components = options.components ?? ["layout", "orchestrator", "skill"];
   if (components.length === 0 || new Set(components).size !== components.length
     || components.some((value) => !["layout", "orchestrator", "skill"].includes(value))) throw new Error("Invalid install components.");
-  const files: InstallFile[] = [];
+  let files: InstallFile[] = [];
   const directories: string[] = [];
   const blockers: string[] = [];
+  const preservedFiles: string[] = [];
   const notes = [
     "Keep this source checkout/extracted release at its current path; MCP commands reference it.",
-    "No dependency installation, model work, layout switch, config merge, update, or deletion is performed.",
+    "No dependency installation, model work, layout switch, config merge, or deletion is performed.",
   ];
+  if (options.upgrade) {
+    notes.push("Upgrade replaces only listed package-owned files, with adjacent numbered .herdr-backup copies. Unlisted files are retained.");
+    notes.push("Existing orchestrator settings and state are preserved. Update the npm package separately for new MCP/backend code, then restart its host.");
+  }
   const configuration = {
     node: process.execPath, config, state, clientId,
     ...(components.includes("orchestrator") ? {
@@ -128,7 +156,7 @@ export async function planInstallation(options: InstallOptions): Promise<Install
       const path = join(herdrHome, "mods", name);
       if (!await exists(path) || !(await lstat(path)).isDirectory()) blockers.push(`Required shipped Herdr mod is missing: ${path}`);
     }
-    notes.push("Existing layout/mod names cause a conflict, even when contents match. Use agent-guided renaming rather than overwriting.");
+    if (!options.upgrade) notes.push("Existing layout/mod names cause a conflict, even when contents match. Use agent-guided renaming rather than overwriting.");
   }
   if (components.includes("orchestrator")) {
     const example = config.endsWith(".jsonc") ? "examples/orchestrator.jsonc" : "examples/orchestrator.json";
@@ -178,26 +206,56 @@ export async function planInstallation(options: InstallOptions): Promise<Install
     if (!components.includes("orchestrator")) notes.push("Skill-only installation does not configure an MCP host; connect an existing one separately.");
   }
   if (new Set(files.map((file) => file.path)).size !== files.length
+    || files.some((file) => file.path === state || state.startsWith(`${file.path}${sep}`) || file.path.startsWith(`${state}${sep}`))
+    || directories.some((dir) => dir === state || dir.startsWith(`${state}${sep}`))
     || new Set(directories).size !== directories.length
     || files.some((file) => directories.some((dir) => dir === file.path || dir.startsWith(`${file.path}${sep}`))
       || files.some((other) => other !== file && other.path.startsWith(`${file.path}${sep}`)))
     || directories.some((dir) => directories.some((other) => dir !== other && other.startsWith(`${dir}${sep}`)))) {
     throw new Error("Install targets overlap.");
   }
-  for (const directory of directories) blockers.push(...await targetBlockers(directory));
-  for (const file of files) blockers.push(...await targetBlockers(file.path));
+  for (const directory of directories) blockers.push(...await targetBlockers(directory, options.upgrade ? "directory" : undefined));
+  for (const [index, file] of files.entries()) {
+    const problems = await targetBlockers(file.path, options.upgrade ? "file" : undefined);
+    blockers.push(...problems);
+    if (!options.upgrade || problems.length || !await exists(file.path)) continue;
+    if (file.path === config) {
+      preservedFiles.push(file.path);
+      continue;
+    }
+    let backup = `${file.path}.herdr-backup`;
+    for (let index = 1; await exists(backup); index++) backup = `${file.path}.herdr-backup.${index}`;
+    // Include destination bytes in the confirmation fingerprint, not just new package bytes.
+    const previous = { sha256: sha256(await readFile(file.path)), backup };
+    files[index] = { ...file, previous };
+  }
+  for (const file of files) {
+    const backup = file.previous?.backup;
+    if (!backup) continue;
+    if (files.some((target) => target.path === backup || target.path.startsWith(`${backup}${sep}`) || backup.startsWith(`${target.path}${sep}`))
+      || directories.some((directory) => directory === backup || directory.startsWith(`${backup}${sep}`))
+      || state === backup || state.startsWith(`${backup}${sep}`) || backup.startsWith(`${state}${sep}`)) {
+      throw new Error("Install backup targets overlap.");
+    }
+  }
+  files = files.filter((file) => !preservedFiles.includes(file.path));
   return {
     options, source: root, components, directories, files,
-    blockers: [...new Set(blockers)], notes, configuration,
+    blockers: [...new Set(blockers)], notes, configuration, preservedFiles,
     fingerprint: fingerprint(files, directories, components),
   };
 }
 
 export function describeInstallation(plan: InstallPlan) {
   return {
-    source: plan.source, components: plan.components, fingerprint: plan.fingerprint,
-    createDirectories: plan.directories,
-    createFiles: plan.files.map((file) => ({ path: file.path, sha256: file.sha256 })),
+    source: plan.source, mode: plan.options.upgrade ? "upgrade" : "install",
+    components: plan.components, fingerprint: plan.fingerprint,
+    ...(plan.options.upgrade ? { ensureDirectories: plan.directories } : { createDirectories: plan.directories }),
+    createFiles: plan.files.filter((file) => !file.previous).map((file) => ({ path: file.path, sha256: file.sha256 })),
+    replaceFiles: plan.files.filter((file) => file.previous).map((file) => ({
+      path: file.path, sha256: file.sha256, backup: file.previous!.backup,
+    })),
+    preservedFiles: plan.preservedFiles,
     blockers: plan.blockers, notes: plan.notes,
     configuration: plan.configuration,
   };
@@ -212,10 +270,31 @@ export async function applyInstallation(plan: InstallPlan): Promise<void> {
   // Never roll back by deleting files: partial installs remain for human inspection.
   for (const directory of plan.directories) {
     await mkdir(dirname(directory), { recursive: true, mode: 0o700 });
-    await mkdir(directory, { mode: 0o700 });
+    await mkdir(directory, { mode: 0o700, recursive: plan.options.upgrade === true });
+  }
+  // Finish all backups before replacing any installed file. Partial failures are left for inspection.
+  for (const file of plan.files) {
+    if (!file.previous) continue;
+    const original = await readFile(file.path);
+    if (sha256(original) !== file.previous.sha256) throw new Error(`Upgrade target changed: ${file.path}`);
+    await writeFile(file.previous.backup, original, { flag: "wx", mode: 0o600 });
   }
   for (const file of plan.files) {
     await mkdir(dirname(file.path), { recursive: true, mode: 0o700 });
-    await writeFile(file.path, file.data, { flag: "wx", mode: 0o600 });
+    if (!file.previous) {
+      await writeFile(file.path, file.data, { flag: "wx", mode: 0o600 });
+      continue;
+    }
+    const temporary = await mkdtemp(join(dirname(file.path), ".herdr-upgrade-"));
+    try {
+      const staged = join(temporary, "replacement");
+      await writeFile(staged, file.data, { flag: "wx", mode: 0o600 });
+      const stat = await lstat(file.path);
+      if (stat.isSymbolicLink() || !stat.isFile() || sha256(await readFile(file.path)) !== file.previous.sha256) {
+        throw new Error(`Upgrade target changed: ${file.path}`);
+      }
+      // Rename avoids partial-file writes and leaves any hard-linked user files untouched.
+      await rename(staged, file.path);
+    } finally { await rm(temporary, { recursive: true, force: true }); }
   }
 }

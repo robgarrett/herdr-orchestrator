@@ -2,6 +2,7 @@ import { View, div, svg, image } from "gpui-kit";
 import { h_flex, v_flex, InputState, Input } from "gpui-base";
 import { theme, spaces, panes, focused, knownAgents, run, openOverlay, closeOverlay, props, checking, readTextFile, exec, appHome } from "herdr";
 import { loadConfiguredChoices } from "./choices.js";
+import { sessionTitle, requestSessionRename } from "./rename.js";
 
 /** Config is reread for every popup; stale detected-agent caches never populate it. */
 export default class NewMenu extends View {
@@ -30,8 +31,12 @@ export default class NewMenu extends View {
 
   start(agent) {
     if (!agent.installed) return;
+    const space = spaces().find(space => space.id === this.spaceId);
+    const sinceMs = Date.now();
     closeOverlay(props()?.overlay);
     run("tab.new", { space: this.spaceId, argv: agent.run, name: this.name.value().trim() || undefined });
+    // The agent's own session is titled after its space; "~" passes no name.
+    if (sessionTitle(space)) requestSessionRename({ readTextFile, exec, appHome, space, agent, sinceMs });
   }
 
   row(id, lead, name, action, hint = "", enabled = true) {

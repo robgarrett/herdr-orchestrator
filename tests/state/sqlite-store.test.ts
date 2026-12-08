@@ -1,3 +1,8 @@
+/**
+ * Tests SQLite persistence, transaction isolation, restart behavior, and
+ * cross-process claims alongside refusal of unsafe or incompatible databases.
+ */
+
 import assert from "node:assert/strict";
 import { mkdtemp, stat, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";

@@ -1,3 +1,8 @@
+/**
+ * Tests shipped adapter registration and explicit product lookup, ensuring
+ * capability inspection does not connect to native services.
+ */
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { AdapterNotImplementedError } from "../../src/adapters/errors.ts";

@@ -1,3 +1,9 @@
+/**
+ * Plans, creates, and inspects coordinator-owned Git worktrees and branches.
+ * Cleanup checks preserve dirty, ignored, or unmerged work instead of forcing
+ * removal or changing the main checkout.
+ */
+
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { lstat, mkdir, realpath } from "node:fs/promises";

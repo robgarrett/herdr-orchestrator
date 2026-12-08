@@ -1,3 +1,8 @@
+/**
+ * Tests OpenCode adapter lifecycle, renaming, validation, and history behavior
+ * through a mocked client transport without launching real agent work.
+ */
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { OpenCodeAdapter } from "../../src/adapters/opencode/index.ts";
@@ -8,6 +13,26 @@ test("construction and capability inspection do not discover services or make re
   const { adapter, calls } = harness();
   assert.equal(adapter.capabilities().events, true);
   assert.equal(calls.length, 0);
+});
+
+test("rename verifies the session and converts the generic title to a native update", async () => {
+  const { adapter, calls, state } = harness();
+  const session = await adapter.renameSession(SESSION_ID, "  Payments  ");
+  assert.equal(session.sessionId, SESSION_ID);
+  assert.equal(adapter.capabilities().renameSession, true);
+  const patch = calls.filter((call) => call.method === "PATCH");
+  assert.equal(patch.length, 1);
+  assert.ok(patch[0]?.url.pathname.endsWith(`/session/${SESSION_ID}`));
+  assert.deepEqual(patch[0]?.body, { title: "Payments" });
+  calls.length = 0;
+  await assert.rejects(() => adapter.renameSession("../private", "Title"), /session ID/);
+  await assert.rejects(() => adapter.renameSession(SESSION_ID, " "), /title/);
+  await assert.rejects(() => adapter.renameSession(SESSION_ID, "bad\u0000title"), /title/);
+  await assert.rejects(() => adapter.renameSession(SESSION_ID, "t".repeat(121)), /title/);
+  assert.equal(calls.length, 0);
+  state.info.time.archived = 4_000;
+  await assert.rejects(() => adapter.renameSession(SESSION_ID, "Title"), /archived/);
+  assert.ok(calls.every((call) => call.method === "GET"));
 });
 
 test("creates a server-owned session with native model IDs and durable instructions", async () => {

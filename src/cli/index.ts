@@ -1,3 +1,8 @@
+/**
+ * Prints effective coordinator configuration and registered adapter capabilities
+ * for diagnostics without creating sessions, terminals, or workspaces.
+ */
+
 import { parseArgs } from "node:util";
 import { createAdapterRegistry } from "../adapters/index.ts";
 import { loadOrchestratorConfig, validateConfigAdapters } from "../coordinator/config.ts";

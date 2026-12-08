@@ -1,3 +1,8 @@
+/**
+ * Composes the integrations shipped with the application and exposes their
+ * adapter registry without connecting to services or launching agent processes.
+ */
+
 import { createOpenCodeIntegration } from "./opencode/integration.ts";
 import { IntegrationRegistry } from "../integrations/registry.ts";
 import type { AdapterRegistry } from "./registry.ts";

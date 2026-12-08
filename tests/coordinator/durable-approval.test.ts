@@ -1,3 +1,8 @@
+/**
+ * Tests persisted approval identity, immutable action inputs, and expiry checks,
+ * keeping recorded human decisions bound to the exact requested mutation.
+ */
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DurableApprovalGate } from "../../src/coordinator/durable-approval.ts";

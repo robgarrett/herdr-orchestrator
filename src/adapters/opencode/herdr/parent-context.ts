@@ -1,3 +1,8 @@
+/**
+ * Verifies an OpenCode coordinator's Herdr parent from native session reports,
+ * process identity, and space labels rather than inferring ownership from focus.
+ */
+
 import type { AgentSession } from "../../types.ts";
 import type { HerdrParentBinding } from "../../../coordinator/ownership.ts";
 import type { AgentTerminalTransport } from "../../../herdr/types.ts";

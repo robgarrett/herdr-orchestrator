@@ -1,3 +1,8 @@
+/**
+ * Tests additive SQLite migration and durable fleet outbox records across
+ * independent connections while preserving existing tasks and approvals.
+ */
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { mkdtemp } from "node:fs/promises";

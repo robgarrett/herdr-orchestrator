@@ -1,3 +1,8 @@
+/**
+ * Runs non-overlapping fleet passes at a configured interval and reports errors.
+ * Cancellation stops the watcher, not native workers or their persisted state.
+ */
+
 import { setTimeout } from "node:timers/promises";
 
 /** One bounded pass at a time. Ending the runner never interrupts native workers or deletes state. */

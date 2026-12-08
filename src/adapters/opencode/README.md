@@ -1,7 +1,8 @@
 # OpenCode adapter
 
 This adapter uses the official `@opencode/client` Promise client for OpenCode V2.
-The client is pinned to 2.4.4, matching the installed version used for validation.
+The client library is pinned to 2.4.4, but service discovery does not require
+that exact OpenCode installation version.
 No V1 API, private database, transcript scraping, or TUI input is involved.
 
 ## Operations
@@ -24,9 +25,10 @@ after enforcing task policy and approvals.
 ## Connection and configuration
 
 `new OpenCodeAdapter()` creates no connection. At the first operation it uses
-`Service.discover({ version: "2.4.4" })` to find a compatible running local
+`Service.discover()` to find the running local
 service and obtain its authentication headers. It never calls `Service.ensure`
-or `Service.stop`, starts a server, or restarts one.
+or `Service.stop`, starts a server, or restarts one. Discovery uses the installed
+service without an exact-version filter; it does not install or upgrade OpenCode.
 
 For another server, provide `baseUrl` and optional `headers`. HTTPS is required,
 except for HTTP on localhost, 127.0.0.1, or ::1. Credentials belong in headers,

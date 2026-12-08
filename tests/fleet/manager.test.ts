@@ -1,3 +1,8 @@
+/**
+ * Tests fleet registration, scheduling, buffered notifications, wake claims,
+ * and cancellation with synthetic workers rather than live agent execution.
+ */
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { MemoryStateStore } from "../../src/state/memory-store.ts";

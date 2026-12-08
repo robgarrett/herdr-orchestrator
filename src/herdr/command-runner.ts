@@ -1,3 +1,8 @@
+/**
+ * Defines subprocess results and a bounded argument-array command runner for
+ * Herdr integrations, avoiding shell interpolation and private argument logging.
+ */
+
 import { execFile } from "node:child_process";
 
 export interface CommandResult {

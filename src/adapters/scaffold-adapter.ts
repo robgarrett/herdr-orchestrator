@@ -1,3 +1,9 @@
+/**
+ * Provides an explicitly unavailable adapter base for integrations not yet
+ * implemented. Capabilities remain disabled and operations fail rather than
+ * simulating successful agent work.
+ */
+
 import { AdapterNotImplementedError } from "./errors.ts";
 import type {
   AgentAdapter,
@@ -28,6 +34,7 @@ export class ScaffoldAdapter implements AgentAdapter {
       getMessages: false,
       interrupt: false,
       events: false,
+      renameSession: false,
     };
   }
 

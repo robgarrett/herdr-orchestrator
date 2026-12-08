@@ -1,3 +1,8 @@
+/**
+ * Exercises the real stdio MCP entry point in a child process, checking protocol
+ * initialization, tool discovery, and persistence without native model calls.
+ */
+
 import assert from "node:assert/strict";
 import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";

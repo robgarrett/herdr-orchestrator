@@ -1,3 +1,8 @@
+/**
+ * Tests correlation of queued prompt receipts with native execution evidence,
+ * preventing stale outcomes or pending work from being mistaken for completion.
+ */
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { harness, json, SESSION_ID } from "../helpers/opencode.ts";

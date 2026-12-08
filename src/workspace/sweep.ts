@@ -1,3 +1,8 @@
+/**
+ * Combines task/session safety checks with worktree inspection to preview and
+ * apply human-authorized cleanup, rechecking the exact plan before removal.
+ */
+
 import { createHash } from "node:crypto";
 import type { CoordinatorStateStore } from "../state/types.ts";
 import type { SessionPolicy } from "../coordinator/session-policy.ts";

@@ -1,3 +1,8 @@
+/**
+ * Implements local Herdr terminal operations through the hc CLI, validating
+ * response identities and preserving literal arguments across process launches.
+ */
+
 import { randomUUID } from "node:crypto";
 import { NodeCommandRunner } from "./command-runner.ts";
 import type { CommandResult, CommandRunner } from "./command-runner.ts";

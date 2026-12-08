@@ -1,3 +1,8 @@
+/**
+ * Represents OpenCode request failures and partially configured sessions.
+ * Setup failures retain native handles so recovery does not recreate sessions.
+ */
+
 import type { AgentSession } from "../types.ts";
 
 export class OpenCodeAdapterError extends Error {

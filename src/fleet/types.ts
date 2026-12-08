@@ -1,3 +1,8 @@
+/**
+ * Defines persisted fleet registration, coordinator ownership, observations,
+ * pending notices, and wake-delivery state for each orchestration domain.
+ */
+
 import type { AgentSession } from "../adapters/types.ts";
 import type { CoordinatorOwner } from "../coordinator/ownership.ts";
 

@@ -1,3 +1,8 @@
+/**
+ * Routes viewer providers and parent resolvers by product identity, rechecking
+ * native session authority and saved ownership before reusing presentation.
+ */
+
 import type { AgentAdapter, AgentSession } from "../adapters/types.ts";
 import type { CoordinatorOwner } from "../coordinator/ownership.ts";
 import type { HerdrParentBinding } from "../coordinator/ownership.ts";

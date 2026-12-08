@@ -1,3 +1,8 @@
+/**
+ * Composes configuration, SQLite state, policy, approvals, scheduling, fleet,
+ * worktrees, and presentation services into the standard coordinator runtime.
+ */
+
 import { dirname, resolve } from "node:path";
 import { createIntegrationRegistry } from "../adapters/index.ts";
 import { SqliteStateStore } from "../state/sqlite-store.ts";

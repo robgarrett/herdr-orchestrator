@@ -1,3 +1,8 @@
+/**
+ * Exposes coordinator, fleet, and sweep-preview operations as validated MCP tools.
+ * Human approval decisions and destructive removals remain outside this catalog.
+ */
+
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import type { Tool } from "@modelcontextprotocol/sdk/types.js";

@@ -1,3 +1,8 @@
+/**
+ * Provides the source-release CLI for checking gallery readiness or creating
+ * versioned archives. Packaging does not publish or overwrite existing output.
+ */
+
 import { parseArgs } from "node:util";
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";

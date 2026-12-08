@@ -1,3 +1,8 @@
+/**
+ * Assembles OpenCode's adapter, client installation profile, parent verifier,
+ * and viewer into a single product integration for the composition registry.
+ */
+
 import { OpenCodeAdapter } from "./index.ts";
 import { OPENCODE_ID, OPENCODE_RUNTIME_DEPENDENCIES } from "./defaults.ts";
 import { openCodeInstallation } from "./installation.ts";

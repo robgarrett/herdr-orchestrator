@@ -31,7 +31,7 @@ differences from that project.
 
 ## Install from npm
 
-Requires Node.js 24+, OpenCode V2 2.4.4 for the worker integration, and Herdr
+Requires Node.js 24+, a running OpenCode V2 installation for the worker integration, and Herdr
 if you want the layout or viewers. Review the package before installing
 globally; append `@VERSION` to the package name to pin a reviewed release:
 
@@ -44,11 +44,25 @@ The setup command **previews** the layout, orchestrator, and skill installation;
 it does not change your configuration or start workers. Review its targets and
 blockers. To install only the backend and skill, use
 `herdr-orchestrator-setup --orchestrator --skill`. When ready, rerun your chosen
-command with `--apply` and type the confirmation in your own terminal. Existing
-destinations are never overwritten. Then review the generated
+command with `--apply` and type the confirmation in your own terminal. Normal
+installation never overwrites existing destinations. Then review the generated
 `opencode.mcp.json` fragment and merge its server entry into your project or
 global OpenCode config. See [`SETUP.md`](SETUP.md) for the complete workflow,
 including Herdr validation and existing-installation considerations.
+
+To upgrade, first install the reviewed newer npm package, then preview with
+`herdr-orchestrator-setup --upgrade`. Add `--apply` to confirm the upgrade:
+listed existing assets and the MCP fragment are backed up and replaced, while
+orchestrator settings and state are preserved. Reuse your original component/path
+flags and manually review/merge the regenerated MCP fragment. Running setup
+from a dev checkout instead of the global package points generated commands at
+that checkout. See the [upgrade workflow](SETUP.md#upgrade-an-existing-installation).
+
+To remove deployed files without uninstalling the npm package, preview with
+`herdr-orchestrator-uninstall`, then add `--apply` to confirm deletion. Stop
+MCP/orchestrator processes and switch away from the layout first. Agent config
+references and skills require manual cleanup; see the
+[removal workflow](SETUP.md#remove-deployed-files).
 
 ## Install or distribute
 

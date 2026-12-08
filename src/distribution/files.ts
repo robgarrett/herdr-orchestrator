@@ -1,3 +1,8 @@
+/**
+ * Defines the public release and Herdr asset inventories, validates source
+ * files, and hashes packaged contents while excluding private or generated data.
+ */
+
 import { lstat, readFile, readdir } from "node:fs/promises";
 import { join, extname } from "node:path";
 import { createHash } from "node:crypto";
@@ -19,7 +24,7 @@ export const HERDR_FILES = [
     "new-agent.js", "tile.js", "icon.js", "tab-names.js", "mod.json", "LICENSE"]
     .map((file) => `herdr/mods/orchestration-agents/${file}`),
   ...["main.js", "sidebar.js", "mod.json"].map(file => `herdr/mods/orchestration-tabs/${file}`),
-  ...["main.js", "choices.js", "mod.json"].map(file => `herdr/mods/orchestration-new-menu/${file}`),
+  ...["main.js", "choices.js", "rename.js", "mod.json"].map(file => `herdr/mods/orchestration-new-menu/${file}`),
 ] as const;
 
 const ROOT_FILES = [
@@ -28,6 +33,7 @@ const ROOT_FILES = [
   "examples/orchestrator.json", "examples/orchestrator.jsonc", "herdr/RECIPE.md", "npm/README.md",
   "scripts/stage-npm.mjs", "scripts/stage-npm.d.mts",
   "bin/herdr-orchestrator-mcp.js", "bin/herdr-orchestrator.js", "bin/herdr-orchestrator-setup.js",
+  "bin/herdr-orchestrator-uninstall.js",
 ] as const;
 const EXCLUDED = new Set(["node_modules", "dist", "coverage", ".orchestrator", ".git"]);
 

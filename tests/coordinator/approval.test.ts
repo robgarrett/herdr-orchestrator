@@ -1,3 +1,8 @@
+/**
+ * Tests the programmatic deny-by-default approval gate so callers cannot
+ * accidentally authorize external or destructive actions without a policy.
+ */
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DenyByDefaultApprovalGate } from "../../src/coordinator/approval.ts";

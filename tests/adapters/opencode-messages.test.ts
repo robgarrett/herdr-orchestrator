@@ -1,3 +1,8 @@
+/**
+ * Tests conversational message projection and exclusion of native reasoning or
+ * control records so generic consumers receive only supported message content.
+ */
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { SessionMessageInfo } from "@opencode/client";

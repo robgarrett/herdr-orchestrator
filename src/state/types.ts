@@ -1,3 +1,8 @@
+/**
+ * Defines storage and synchronous transaction contracts for tasks, approvals,
+ * and fleets so schedulers can claim work atomically before external I/O.
+ */
+
 import type { Task } from "../coordinator/types.ts";
 import type { ApprovalRecord } from "../coordinator/approval.ts";
 import type { FleetRecord } from "../fleet/types.ts";

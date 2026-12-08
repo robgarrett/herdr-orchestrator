@@ -1,3 +1,8 @@
+/**
+ * Tests isolation between concurrent OpenCode event watchers sharing a client,
+ * ensuring one subscription's cancellation does not disconnect another.
+ */
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { harness } from "../helpers/opencode.ts";

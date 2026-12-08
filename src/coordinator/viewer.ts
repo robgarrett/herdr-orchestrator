@@ -1,3 +1,8 @@
+/**
+ * Coordinates approved, ownership-bound viewer launches and their recovery.
+ * Manages presentation independently of worker execution, prompts, and slots.
+ */
+
 import { randomUUID } from "node:crypto";
 import type { CoordinatorStateStore, StateTransaction } from "../state/types.ts";
 import type { SessionViewer, ViewerLocation, ViewerPlan } from "../herdr/viewer-types.ts";

@@ -1,3 +1,8 @@
+/**
+ * Supplies verified-owner fixtures, a fake terminal transport, and a controllable
+ * viewer provider for testing presentation without native lifecycle mutations.
+ */
+
 import type { AgentSession } from "../../src/adapters/types.ts";
 import type { AgentTerminalTransport, OpenTerminalOptions, TerminalHandle, TerminalSnapshot } from "../../src/herdr/types.ts";
 import type { SessionViewer, ViewerPlan } from "../../src/herdr/viewer-types.ts";

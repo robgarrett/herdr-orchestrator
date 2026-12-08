@@ -1,3 +1,8 @@
+/**
+ * Defines viewer locations, immutable launch plans, and presentation-provider
+ * operations without granting prompt delivery or native session lifecycle access.
+ */
+
 import type { AgentSession } from "../adapters/types.ts";
 import type { OpenTerminalOptions, TerminalHandle } from "./types.ts";
 import type { CoordinatorOwner } from "../coordinator/ownership.ts";

@@ -1,3 +1,8 @@
+/**
+ * Tests adapter allowlists, model-selection precedence, and saved-session routing
+ * independently of agent execution or approval decisions.
+ */
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createAdapterRegistry } from "../../src/adapters/index.ts";

@@ -1,3 +1,8 @@
+/**
+ * Defines the read-only session interface consumed by viewers and supplies an
+ * HTTP guard that rejects mutations before requests reach an upstream service.
+ */
+
 import type { AgentEvent, AgentSession, AgentStatus, MessagePage, MessageQuery } from "../adapters/types.ts";
 
 /** Read-only session projection; no lifecycle methods are exposed to renderers. */

@@ -1,3 +1,9 @@
+/**
+ * Persists versioned coordinator tasks, approvals, and fleet records in SQLite.
+ * Uses atomic transactions for cross-process claims and validates database
+ * ownership/schema before opening or migrating existing state.
+ */
+
 import { mkdir, open, lstat } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";

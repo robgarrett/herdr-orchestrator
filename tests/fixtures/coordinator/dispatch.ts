@@ -1,3 +1,8 @@
+/**
+ * Runs one synthetic dispatch in a child process against shared SQLite state,
+ * allowing concurrency tests to observe real cross-process reservation claims.
+ */
+
 // A separate process exercising SQLite claims with a synthetic adapter only.
 import { SqliteStateStore } from "../../../src/state/sqlite-store.ts";
 import { approveAll, coordinatorHarness } from "../../helpers/coordinator.ts";

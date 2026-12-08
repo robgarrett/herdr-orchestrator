@@ -1,3 +1,8 @@
+/**
+ * Registers product adapters under unique identifiers and resolves them
+ * explicitly, without silently falling back to another agent integration.
+ */
+
 import type { AdapterId, AgentAdapter } from "./types.ts";
 
 export class AdapterRegistry {

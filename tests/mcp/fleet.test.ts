@@ -1,3 +1,8 @@
+/**
+ * Tests MCP exposure of fleet and automatic lifecycle operations while keeping
+ * human approvals, destructive removal, and policy changes outside the catalog.
+ */
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";

@@ -1,3 +1,8 @@
+/**
+ * Tests product integration composition across adapters, client installation,
+ * and presentation providers using synthetic extensions rather than live agents.
+ */
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { IntegrationRegistry } from "../../src/integrations/registry.ts";

@@ -1,3 +1,8 @@
+/**
+ * Builds the local stdio MCP argument array from explicit installation paths,
+ * keeping process launch configuration independent of the chosen MCP client.
+ */
+
 import { isAbsolute, join } from "node:path";
 import type { ClientConfigurationOptions } from "./client-types.ts";
 
