@@ -11,7 +11,7 @@ import { installationPaths, targetBlockers } from "./install.ts";
 import type { InstallOptions } from "./install.ts";
 
 type UninstallComponent = "layout" | "orchestrator";
-export interface UninstallOptions extends Omit<InstallOptions, "components" | "upgrade"> {
+export interface UninstallOptions extends Omit<InstallOptions, "components" | "upgrade" | "noBackup"> {
   readonly components?: readonly UninstallComponent[];
 }
 

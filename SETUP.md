@@ -142,6 +142,18 @@ any replacements. Listed layout/mod files, skill files, installation metadata,
 and the generated MCP fragment are refreshed, including locally edited copies.
 Unlisted files are retained; obsolete files are not automatically deleted.
 
+To overwrite those listed files without preserving their originals, explicitly
+preview and apply with `--no-backup`:
+
+```sh
+herdr-orchestrator-setup --upgrade --no-backup
+herdr-orchestrator-setup --upgrade --no-backup --apply
+```
+
+This still requires interactive confirmation. Replaced contents cannot be
+restored by setup; existing backup files are left untouched. `--no-backup`
+requires `--upgrade` and does not change the default backup behavior.
+
 **Existing orchestrator config and the state database are never overwritten.**
 New default settings are not automatically merged into your config. If no config
 exists, setup creates the default one. Review/merge the regenerated MCP fragment

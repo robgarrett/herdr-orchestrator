@@ -15,7 +15,7 @@ try {
   const { values } = parseArgs({
     options: {
       help: { type: "boolean", short: "h" }, apply: { type: "boolean" },
-      upgrade: { type: "boolean" },
+      upgrade: { type: "boolean" }, "no-backup": { type: "boolean" },
       layout: { type: "boolean" }, orchestrator: { type: "boolean" }, skill: { type: "boolean" },
       "herdr-home": { type: "string" }, "skill-root": { type: "string" },
       "config-path": { type: "string" }, "state-path": { type: "string" }, "mcp-output": { type: "string" },
@@ -23,11 +23,12 @@ try {
     },
   });
   if (values.help) {
-    console.log(`Usage: herdr-orchestrator-setup [--upgrade] [--apply] [--layout] [--orchestrator] [--skill]
+    console.log(`Usage: herdr-orchestrator-setup [--upgrade] [--no-backup] [--apply] [--layout] [--orchestrator] [--skill]
   [--herdr-home PATH] [--skill-root PATH] [--config-path PATH] [--state-path PATH] [--mcp-output PATH] [--client ID]
 Default: preview all components. Component flags select only those components.
 --apply writes the previewed plan after interactive human confirmation; without it nothing changes.
 --upgrade backs up and replaces listed existing assets and MCP fragments, preserving config/state.
+--no-backup requires --upgrade and permanently replaces listed files without saving their originals.
 Without --upgrade, existing targets are never overwritten. Update the npm package separately for MCP/backend code.
 Does not fetch dependencies, merge config, switch layouts, start services, or delete files.`);
   } else {
@@ -38,6 +39,7 @@ Does not fetch dependencies, merge config, switch layouts, start services, or de
     const plan = await planInstallation({
       root: fileURLToPath(root),
       ...(values.upgrade ? { upgrade: true } : {}),
+      ...(values["no-backup"] ? { noBackup: true } : {}),
       ...(selected.length ? { components: selected } : {}),
       ...(values["herdr-home"] === undefined ? {} : { herdrHome: values["herdr-home"] }),
       ...(values["skill-root"] === undefined ? {} : { skillRoot: values["skill-root"] }),
@@ -53,7 +55,8 @@ Does not fetch dependencies, merge config, switch layouts, start services, or de
       const phrase = `${values.upgrade ? "upgrade" : "install"}:${plan.fingerprint.slice(0, 12)}`;
       const terminal = createInterface({ input: process.stdin, output: process.stdout });
       try {
-        if (await terminal.question(`${values.upgrade ? "Back up and upgrade" : "Create"} only the listed targets? Type ${phrase}: `) !== phrase) throw new Error("Confirmation did not match; no files were installed.");
+        const action = values.upgrade ? values["no-backup"] ? "Replace WITHOUT BACKUPS" : "Back up and upgrade" : "Create";
+        if (await terminal.question(`${action} only the listed targets? Type ${phrase}: `) !== phrase) throw new Error("Confirmation did not match; no files were installed.");
       } finally { terminal.close(); }
       await applyInstallation(plan);
       console.log(`${values.upgrade ? "Upgraded" : "Installed"} listed files. Review/merge the MCP fragment and validate the Herdr mods before enabling them.`);

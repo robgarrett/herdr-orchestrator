@@ -136,6 +136,51 @@ test("pending permissions and questions block sends and interruption", async () 
   assert.ok(calls.every((call) => call.method === "GET"));
 });
 
+test("projects native permission and form requests without exposing provider payloads", async () => {
+  const { adapter, attach, state, calls } = harness();
+  const session = await attach();
+  state.override = (request) => request.url.pathname.endsWith("/permission")
+    ? json({ data: [{ id: "permit", sessionID: SESSION_ID, action: "shell",
+      resources: ["curl https://example.test/?token=secret"], metadata: { token: "secret" }, message: "private prompt" }] })
+    : request.url.pathname.endsWith("/form")
+    ? json({ data: [{ id: "form", sessionID: SESSION_ID, title: "private question",
+      fields: [{ key: "secret", type: "string", default: "password" }] }] })
+    : undefined;
+  const status = await adapter.getStatus(session);
+  assert.equal(status.state, "blocked");
+  if (status.state !== "blocked") throw new Error("Expected blocked status.");
+  assert.equal(status.reason, "permission");
+  assert.deepEqual(status.pendingRequests, [
+    { category: "permission", summary: "Run a shell command", action: "shell" },
+    { category: "question", summary: "Native question or form requires an answer" },
+  ]);
+  assert.doesNotMatch(JSON.stringify(status), /secret|password|private|example\.test/);
+  assert.ok(calls.every((call) => call.method === "GET"));
+});
+
+test("malformed, unknown, and oversized pending details remain bounded and blocked", async () => {
+  const { adapter, attach, state } = harness();
+  const session = await attach();
+  state.override = (request) => request.url.pathname.endsWith("/permission")
+    ? json({ data: [null, {}, { sessionID: SESSION_ID, action: "token-" + "x".repeat(10_000) },
+      ...Array.from({ length: 20 }, () => ({ sessionID: SESSION_ID, action: "read", resources: ["/private/token"] }))] })
+    : undefined;
+  const status = await adapter.getStatus(session);
+  assert.equal(status.state, "blocked");
+  if (status.state !== "blocked") throw new Error("Expected blocked status.");
+  assert.equal(status.pendingRequests?.length, 5);
+  assert.deepEqual(status.pendingRequests?.[0], { category: "permission", summary: "Native permission requested" });
+  assert.doesNotMatch(JSON.stringify(status), /token|private|x{100}/);
+  state.override = (request) => request.url.pathname.endsWith("/form")
+    ? json({ data: [null, { sessionID: SESSION_ID, title: "secret", fields: "malformed" }] }) : undefined;
+  const formStatus = await adapter.getStatus(session);
+  assert.equal(formStatus.state, "blocked");
+  if (formStatus.state !== "blocked") throw new Error("Expected blocked status.");
+  assert.equal(formStatus.reason, "question");
+  assert.equal(formStatus.pendingRequests?.length, 2);
+  assert.doesNotMatch(JSON.stringify(formStatus), /secret|malformed/);
+});
+
 test("status maps active, idle, failed, archived, missing, and authentication states", async () => {
   const { adapter, attach, state } = harness();
   const session = await attach();

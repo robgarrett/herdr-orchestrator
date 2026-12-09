@@ -46,6 +46,18 @@ export interface CreateSessionOptions {
   readonly instructions?: string;
 }
 
+/**
+ * Read-only description of a native decision. Adapters must bound and sanitize
+ * these fields, omitting secrets, prompts, and arbitrary provider payloads.
+ * The native UI alone accepts decisions; details may be unavailable.
+ */
+export interface PendingNativeRequest {
+  readonly category: "permission" | "question" | "other";
+  readonly summary: string;
+  readonly action?: string;
+  readonly target?: string;
+}
+
 export type AgentStatus =
   | { readonly state: "idle" }
   | { readonly state: "working" }
@@ -53,6 +65,7 @@ export type AgentStatus =
       readonly state: "blocked";
       readonly reason: "permission" | "question" | "authentication" | "unknown";
       readonly message?: string;
+      readonly pendingRequests?: readonly PendingNativeRequest[];
     }
   | { readonly state: "error"; readonly message: string }
   // Failure to verify activity is distinct from verified idleness. Treating

@@ -31,7 +31,7 @@ test("MCP task workflow is usable, but exposes no self-approval mechanism", asyn
   };
   try {
     const tools = await client.listTools();
-    assert.equal(tools.tools.some((tool) => /approve|deny/.test(tool.name)), false);
+    assert.equal(tools.tools.some((tool) => /approve|deny|reject|answer|permission/.test(tool.name)), false);
     assert.ok(tools.tools.some((tool) => tool.name === "coordinator_reconcile"));
     const task = await call("coordinator_submit", {
       directory: "/example", title: "MCP fixture", brief: "Synthetic brief", worktree: false,
@@ -50,6 +50,14 @@ test("MCP task workflow is usable, but exposes no self-approval mechanism", asyn
     const created = await call("coordinator_get", { taskId: task.id }) as Task;
     await gate.decide(created.operation!.action.id, true);
     await call("coordinator_dispatch", { taskId: task.id });
+    assert.equal(harness.calls.filter((call) => call.method === "send").length, 1);
+    harness.state.status = { state: "blocked", reason: "permission", pendingRequests: [
+      { category: "permission", summary: "Read a file", action: "read" },
+    ] };
+    await call("coordinator_refresh", { taskId: task.id });
+    const blocked = await call("coordinator_get", { taskId: task.id }) as Task;
+    assert.deepEqual(blocked.agentStatus, harness.state.status);
+    assert.equal(blocked.slotReserved, true);
     assert.equal(harness.calls.filter((call) => call.method === "send").length, 1);
     harness.state.status = { state: "working" };
     await call("coordinator_refresh", { taskId: task.id });

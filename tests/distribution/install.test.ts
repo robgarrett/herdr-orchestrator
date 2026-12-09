@@ -168,7 +168,7 @@ test("upgrade backs up installed assets and metadata, preserves settings/state, 
     const previous = file.previous;
     assert.ok(previous);
     originals.set(file.path, await readFile(file.path));
-    await assert.rejects(() => lstat(previous.backup), { code: "ENOENT" });
+    await assert.rejects(() => lstat(previous.backup!), { code: "ENOENT" });
   }
   const preview = describeInstallation(plan);
   assert.equal(preview.mode, "upgrade");
@@ -177,7 +177,7 @@ test("upgrade backs up installed assets and metadata, preserves settings/state, 
   await applyInstallation(plan);
   for (const file of plan.files) {
     assert.deepEqual(await readFile(file.path), file.data);
-    assert.deepEqual(await readFile(file.previous!.backup), originals.get(file.path));
+    assert.deepEqual(await readFile(file.previous!.backup!), originals.get(file.path));
   }
   assert.equal(await readFile(options.configPath!, "utf8"), "MY SETTINGS");
   assert.equal(await readFile(options.statePath!, "utf8"), "MY DATABASE");
@@ -186,10 +186,53 @@ test("upgrade backs up installed assets and metadata, preserves settings/state, 
   assert.ok(fragment.mcp.servers.orchestrator.command.includes(join(await realpath(options.root), "bin/herdr-orchestrator-mcp.js")));
 
   const next = await planInstallation({ ...options, upgrade: true, components: ["layout"] });
-  assert.ok(next.files.every((file) => file.previous?.backup.endsWith(".herdr-backup.1")));
+  assert.ok(next.files.every((file) => file.previous?.backup?.endsWith(".herdr-backup.1")));
   await applyInstallation(next);
   assert.equal(await readFile(`${mod}.herdr-backup`, "utf8"), "LOCAL MOD EDIT");
   assert.deepEqual(await readFile(`${mod}.herdr-backup.1`), await readFile(mod));
+});
+
+test("no-backup upgrade replaces listed files while retaining config, state, existing backups, and hard links", async () => {
+  const options = await destinations();
+  await applyInstallation(await planInstallation(options));
+  const mod = join(options.herdrHome!, "mods/orchestration-new-menu/main.js");
+  const skill = join(options.skillRoot!, "herdr-orchestrator/SKILL.md");
+  const existingBackup = `${mod}.herdr-backup`;
+  const linked = join(options.sandbox, "linked-content");
+  await writeFile(mod, "LOCAL EDIT");
+  await link(mod, linked);
+  await writeFile(existingBackup, "OLD BACKUP");
+  await writeFile(skill, "LOCAL SKILL");
+  await writeFile(options.configPath!, "MY SETTINGS");
+  await mkdir(join(options.sandbox, "state"));
+  await writeFile(options.statePath!, "MY DATABASE");
+  const plan = await planInstallation({ ...options, upgrade: true, noBackup: true });
+  const preview = describeInstallation(plan);
+  assert.equal(preview.backups, "disabled");
+  assert.ok(preview.replaceFiles.some((file) => file.path === mod && !file.backup));
+  assert.ok(plan.files.filter((file) => file.previous).every((file) => !file.previous?.backup));
+  await applyInstallation(plan);
+  assert.notEqual(await readFile(mod, "utf8"), "LOCAL EDIT");
+  assert.notEqual(await readFile(skill, "utf8"), "LOCAL SKILL");
+  assert.equal(await readFile(linked, "utf8"), "LOCAL EDIT");
+  assert.equal(await readFile(existingBackup, "utf8"), "OLD BACKUP");
+  await assert.rejects(() => lstat(`${mod}.herdr-backup.1`), { code: "ENOENT" });
+  await assert.rejects(() => lstat(`${skill}.herdr-backup`), { code: "ENOENT" });
+  assert.equal(await readFile(options.configPath!, "utf8"), "MY SETTINGS");
+  assert.equal(await readFile(options.statePath!, "utf8"), "MY DATABASE");
+});
+
+test("no-backup mode remains bound to the preview and refuses changed targets", async () => {
+  const options = { ...await destinations(), components: ["orchestrator"] as const };
+  await assert.rejects(() => planInstallation({ ...options, noBackup: true }), /requires --upgrade/);
+  await applyInstallation(await planInstallation(options));
+  const noBackup = await planInstallation({ ...options, upgrade: true, noBackup: true });
+  assert.notEqual(noBackup.fingerprint, (await planInstallation({ ...options, upgrade: true })).fingerprint);
+  await assert.rejects(() => applyInstallation({ ...noBackup, options: { ...noBackup.options, noBackup: false } }), /contents changed/);
+  await writeFile(options.mcpOutput!, "CHANGED AFTER PREVIEW");
+  await assert.rejects(() => applyInstallation(noBackup), /inputs changed/);
+  assert.equal(await readFile(options.mcpOutput!, "utf8"), "CHANGED AFTER PREVIEW");
+  await assert.rejects(() => lstat(`${options.mcpOutput}.herdr-backup`), { code: "ENOENT" });
 });
 
 test("upgrade refuses changed targets and raced backup names before replacing anything", async () => {
@@ -200,14 +243,14 @@ test("upgrade refuses changed targets and raced backup names before replacing an
   await writeFile(options.mcpOutput!, "EDITED AFTER PREVIEW");
   await assert.rejects(() => applyInstallation(plan), /inputs changed/);
   for (const file of plan.files) {
-    if (file.previous) await assert.rejects(() => lstat(file.previous!.backup), { code: "ENOENT" });
+    if (file.previous) await assert.rejects(() => lstat(file.previous!.backup!), { code: "ENOENT" });
   }
   const fresh = await planInstallation(upgrade);
   const replacement = fresh.files.find((file) => file.path === options.mcpOutput)!;
-  await writeFile(replacement.previous!.backup, "EXISTING BACKUP");
+  await writeFile(replacement.previous!.backup!, "EXISTING BACKUP");
   await assert.rejects(() => applyInstallation(fresh), /inputs changed/);
   assert.equal(await readFile(options.mcpOutput!, "utf8"), "EDITED AFTER PREVIEW");
-  assert.equal(await readFile(replacement.previous!.backup, "utf8"), "EXISTING BACKUP");
+  assert.equal(await readFile(replacement.previous!.backup!, "utf8"), "EXISTING BACKUP");
 });
 
 test("upgrade rejects symlinks, non-file targets, and collisions with protected state or backup paths", async () => {
@@ -247,6 +290,14 @@ test("upgrade creates missing components and CLI previews without bypassing huma
   assert.equal(preview.replaceFiles.length, 2);
   await assert.rejects(() => exec(process.execPath, [...args, "--apply"]), /human interactive terminal/);
   for (const file of preview.replaceFiles) await assert.rejects(() => lstat(file.backup), { code: "ENOENT" });
+  const withoutBackups = JSON.parse((await exec(process.execPath, [...args, "--no-backup"])).stdout);
+  assert.equal(withoutBackups.backups, "disabled");
+  assert.ok(withoutBackups.replaceFiles.every((file: { backup?: string }) => !file.backup));
+  await assert.rejects(() => exec(process.execPath, [...args, "--no-backup", "--apply"]), /human interactive terminal/);
+  await assert.rejects(() => exec(process.execPath, [
+    resolve("scripts/install.ts"), "--no-backup", "--orchestrator",
+    "--config-path", options.configPath!, "--state-path", options.statePath!, "--mcp-output", options.mcpOutput!,
+  ]), /requires --upgrade/);
 });
 
 test("upgrading an asset does not modify user files hard-linked to its old contents", async () => {

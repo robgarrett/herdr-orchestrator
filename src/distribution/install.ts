@@ -1,5 +1,5 @@
 /**
- * Plans and applies component-based installation and backed-up upgrades of
+ * Plans and applies component-based installation and explicitly selected upgrades of
  * Herdr assets, configuration, and skills. Preserves existing runtime settings
  * and state during upgrades without merging unrelated client settings.
  */
@@ -19,6 +19,7 @@ export type InstallComponent = "layout" | "orchestrator" | "skill";
 export interface InstallOptions {
   readonly root: string;
   readonly upgrade?: boolean;
+  readonly noBackup?: boolean;
   readonly components?: readonly InstallComponent[];
   readonly herdrHome?: string;
   readonly skillRoot?: string;
@@ -35,7 +36,7 @@ interface InstallFile {
   readonly path: string;
   readonly data: Buffer;
   readonly sha256: string;
-  readonly previous?: { readonly sha256: string; readonly backup: string };
+  readonly previous?: { readonly sha256: string; readonly backup?: string };
 }
 
 export interface InstallPlan {
@@ -63,8 +64,8 @@ export function mcpConfiguration(
   return (integrations?.createClients() ?? createClientInstallationRegistry()).get(clientId).configuration(options);
 }
 
-function fingerprint(files: readonly InstallFile[], directories: readonly string[], components: readonly InstallComponent[]): string {
-  return sha256(JSON.stringify({ directories, components, files: files.map((file) => ({
+function fingerprint(files: readonly InstallFile[], directories: readonly string[], components: readonly InstallComponent[], options: InstallOptions): string {
+  return sha256(JSON.stringify({ directories, components, upgrade: options.upgrade === true, noBackup: options.noBackup === true, files: files.map((file) => ({
     path: file.path, sha256: sha256(file.data), previous: file.previous,
   })) }));
 }
@@ -110,6 +111,7 @@ export function installationPaths(options: InstallOptions) {
 /** Planning does not create destinations, install dependencies, start services, or run app commands. */
 export async function planInstallation(options: InstallOptions): Promise<InstallPlan> {
   if (Number(process.versions.node.split(".")[0]) < 24) throw new Error("Node.js 24 or newer is required.");
+  if (options.noBackup && !options.upgrade) throw new Error("--no-backup requires --upgrade.");
   const root = await realpath(options.root);
   const integrations = options.integrations;
   const { clientId, client, herdrHome, skillRoot, config, state, mcpOutput } = installationPaths(options);
@@ -125,7 +127,9 @@ export async function planInstallation(options: InstallOptions): Promise<Install
     "No dependency installation, model work, layout switch, config merge, or deletion is performed.",
   ];
   if (options.upgrade) {
-    notes.push("Upgrade replaces only listed package-owned files, with adjacent numbered .herdr-backup copies. Unlisted files are retained.");
+    notes.push(options.noBackup
+      ? "Upgrade replaces listed package-owned files WITHOUT backups; replaced contents cannot be restored by setup. Unlisted files are retained."
+      : "Upgrade replaces only listed package-owned files, with adjacent numbered .herdr-backup copies. Unlisted files are retained.");
     notes.push("Existing orchestrator settings and state are preserved. Update the npm package separately for new MCP/backend code, then restart its host.");
   }
   const configuration = {
@@ -223,10 +227,13 @@ export async function planInstallation(options: InstallOptions): Promise<Install
       preservedFiles.push(file.path);
       continue;
     }
-    let backup = `${file.path}.herdr-backup`;
-    for (let index = 1; await exists(backup); index++) backup = `${file.path}.herdr-backup.${index}`;
+    let backup: string | undefined;
+    if (!options.noBackup) {
+      backup = `${file.path}.herdr-backup`;
+      for (let index = 1; await exists(backup); index++) backup = `${file.path}.herdr-backup.${index}`;
+    }
     // Include destination bytes in the confirmation fingerprint, not just new package bytes.
-    const previous = { sha256: sha256(await readFile(file.path)), backup };
+    const previous = { sha256: sha256(await readFile(file.path)), ...(backup ? { backup } : {}) };
     files[index] = { ...file, previous };
   }
   for (const file of files) {
@@ -242,18 +249,19 @@ export async function planInstallation(options: InstallOptions): Promise<Install
   return {
     options, source: root, components, directories, files,
     blockers: [...new Set(blockers)], notes, configuration, preservedFiles,
-    fingerprint: fingerprint(files, directories, components),
+    fingerprint: fingerprint(files, directories, components, options),
   };
 }
 
 export function describeInstallation(plan: InstallPlan) {
   return {
     source: plan.source, mode: plan.options.upgrade ? "upgrade" : "install",
+    ...(plan.options.upgrade ? { backups: plan.options.noBackup ? "disabled" : "enabled" } : {}),
     components: plan.components, fingerprint: plan.fingerprint,
     ...(plan.options.upgrade ? { ensureDirectories: plan.directories } : { createDirectories: plan.directories }),
     createFiles: plan.files.filter((file) => !file.previous).map((file) => ({ path: file.path, sha256: file.sha256 })),
     replaceFiles: plan.files.filter((file) => file.previous).map((file) => ({
-      path: file.path, sha256: file.sha256, backup: file.previous!.backup,
+      path: file.path, sha256: file.sha256, ...(file.previous!.backup ? { backup: file.previous!.backup } : {}),
     })),
     preservedFiles: plan.preservedFiles,
     blockers: plan.blockers, notes: plan.notes,
@@ -263,7 +271,7 @@ export function describeInstallation(plan: InstallPlan) {
 
 /** Trusted application API; the CLI requires human terminal confirmation before calling it. */
 export async function applyInstallation(plan: InstallPlan): Promise<void> {
-  if (fingerprint(plan.files, plan.directories, plan.components) !== plan.fingerprint) throw new Error("Install plan contents changed.");
+  if (fingerprint(plan.files, plan.directories, plan.components, plan.options) !== plan.fingerprint) throw new Error("Install plan contents changed.");
   const fresh = await planInstallation(plan.options);
   if (fresh.fingerprint !== plan.fingerprint) throw new Error("Install inputs changed; preview again.");
   if (fresh.blockers.length) throw new Error(`Install blocked:\n${fresh.blockers.join("\n")}`);
@@ -272,12 +280,12 @@ export async function applyInstallation(plan: InstallPlan): Promise<void> {
     await mkdir(dirname(directory), { recursive: true, mode: 0o700 });
     await mkdir(directory, { mode: 0o700, recursive: plan.options.upgrade === true });
   }
-  // Finish all backups before replacing any installed file. Partial failures are left for inspection.
+  // Verify all targets and, when enabled, finish all backups before replacing any file.
   for (const file of plan.files) {
     if (!file.previous) continue;
     const original = await readFile(file.path);
     if (sha256(original) !== file.previous.sha256) throw new Error(`Upgrade target changed: ${file.path}`);
-    await writeFile(file.previous.backup, original, { flag: "wx", mode: 0o600 });
+    if (file.previous.backup) await writeFile(file.previous.backup, original, { flag: "wx", mode: 0o600 });
   }
   for (const file of plan.files) {
     await mkdir(dirname(file.path), { recursive: true, mode: 0o700 });

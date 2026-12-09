@@ -42,6 +42,25 @@ test("SQLite state persists tasks and exact approval decisions across reopen wit
   } finally { second.close(); }
 });
 
+test("native pending-request summaries survive task refresh and SQLite restart", async () => {
+  const path = await location();
+  const first = await SqliteStateStore.open(path);
+  const h = coordinatorHarness({ store: first, gate: approveAll });
+  const task = await h.submit();
+  await h.engine.dispatch(task.id);
+  h.state.status = { state: "blocked", reason: "question", pendingRequests: [
+    { category: "question", summary: "Native question or form requires an answer" },
+  ] };
+  await h.engine.refresh(task.id);
+  first.close();
+  const second = await SqliteStateStore.open(path);
+  try {
+    const restored = await second.getTask(task.id);
+    assert.deepEqual(restored?.agentStatus, h.state.status);
+    assert.equal(restored?.slotReserved, true);
+  } finally { second.close(); }
+});
+
 test("transactions roll back tasks and approvals together and cannot escape their lifetime", async () => {
   const sqlite = await SqliteStateStore.open(await location());
   try {

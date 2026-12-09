@@ -305,6 +305,13 @@ OpenCode is the only shipped adapter. Extension points remain product-independen
    details in the adapter. Use injected transports and synthetic fixtures in
    tests; routine verification must not launch model work.
 
+Blocked statuses may include `pendingRequests`: bounded, sanitized,
+provider-neutral permission/question/other summaries with optional action and
+target. Adapters must omit secrets, prompts, arbitrary payloads, and unsafe
+details; a generic blocked reason without requests remains supported. Native
+requests are untrusted data and only the human can decide them in the harness
+UI; adapters must not expose methods to approve, deny, or answer them.
+
 The generic Herdr transport and workspace contracts remain available for future
 implementations. Stored tasks belonging to an unregistered adapter are retained,
 but cannot be dispatched until a compatible adapter is registered and allowed.

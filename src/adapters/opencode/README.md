@@ -18,6 +18,12 @@ No V1 API, private database, transcript scraping, or TUI input is involved.
 | Interrupt | Interrupt verified execution with `resume: false`. Never cancel a permission, answer a form, delete a session, or close a terminal. An already-idle execution is a no-op. |
 | Watch | Consume a cancellable native event subscription. Resynchronize status on connection and activity/permission/question events; emit text-message updates and compaction notices. |
 
+Pending requests include at most five provider-neutral summaries. Known action
+names map to fixed descriptions; unknown actions and forms use generic text.
+OpenCode resources may contain commands or secrets and form titles and fields
+may contain private prompts, so those values, request IDs, and metadata are not
+exposed. The native UI is needed to inspect the exact action and target.
+
 This is a callable adapter. `npm start` only lists configuration/capabilities;
 the [coordinator engine and MCP tools](../../coordinator/README.md) invoke it
 after enforcing task policy and approvals.

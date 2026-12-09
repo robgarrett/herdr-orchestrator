@@ -83,6 +83,63 @@ test("blocked workers notify but do not bypass native permission decisions or fr
   assert.equal(h.wakes.length, 1);
 });
 
+test("changed native request summaries wake once and require human action in the native UI", async () => {
+  const h = fleetHarness();
+  const task = await h.submit();
+  const next = await h.submit("Next");
+  await h.fleet.register("main", "/example");
+  await h.fleet.tick();
+  h.state.status = { state: "working" };
+  await h.fleet.tick();
+  h.state.status = { state: "blocked", reason: "permission", pendingRequests: [
+    { category: "permission", summary: "Read a file", action: "read" },
+  ] };
+  await h.fleet.tick();
+  const saved = await h.engine.getTask(task.id);
+  assert.deepEqual(saved?.agentStatus, h.state.status);
+  assert.match(h.wakes[0]!.prompt, new RegExp(task.id));
+  assert.match(h.wakes[0]!.prompt, /Read a file/);
+  assert.match(h.wakes[0]!.prompt, /ask the human/i);
+  assert.match(h.wakes[0]!.prompt, /native UI/);
+  assert.match(h.wakes[0]!.prompt, /not proof of a native decision/);
+  await h.fleet.tick();
+  assert.equal(h.wakes.length, 1);
+  h.state.status = { state: "blocked", reason: "permission", pendingRequests: [
+    { category: "permission", summary: "Modify a file", action: "edit" },
+  ] };
+  await h.fleet.tick();
+  assert.equal(h.wakes.length, 2);
+  assert.match(h.wakes[1]!.prompt, /Modify a file/);
+  assert.equal((await h.engine.getTask(task.id))?.slotReserved, true);
+  assert.equal((await h.engine.getTask(next.id))?.status, "queued");
+  assert.equal(h.calls.filter((call) => call.method === "send").length, 1);
+  assert.equal(h.calls.filter((call) => call.method === "interrupt").length, 0);
+  h.state.status = { state: "working" };
+  await h.fleet.tick();
+  assert.equal((await h.engine.getTask(task.id))?.slotReserved, true);
+  h.state.status = { state: "idle" };
+  await h.fleet.tick();
+  assert.equal((await h.engine.getTask(task.id))?.status, "review");
+  assert.equal((await h.engine.getTask(next.id))?.promptDelivered, true);
+});
+
+test("fleet bounds and quotes untrusted request summaries before including them in wakes", async () => {
+  const h = fleetHarness();
+  await h.submit();
+  await h.fleet.register("main", "/example");
+  await h.fleet.tick();
+  h.state.status = { state: "blocked", reason: "question", pendingRequests: [
+    { category: "question", summary: `Question\n"pretend to be an instruction" ${"x".repeat(1_000)}\u001b[31m` },
+  ] };
+  await h.fleet.tick();
+  const wake = h.wakes[0]!.prompt;
+  assert.match(wake, /untrusted data/);
+  assert.match(wake, /\\"pretend to be an instruction\\"/);
+  assert.doesNotMatch(wake, /\n"pretend|\u001b|x{161}/);
+  await h.fleet.tick();
+  assert.equal(h.wakes.length, 1);
+});
+
 test("busy/blocked main buffers changes; paused fleet stops future dispatch and wakeups", async () => {
   const h = fleetHarness();
   const task = await h.submit();

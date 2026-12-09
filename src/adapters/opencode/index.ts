@@ -9,7 +9,7 @@ import { isSessionNotFoundError, isUnauthorizedError } from "@opencode/client";
 import type { OpenCodeClient, SessionInfo, SessionMessageInfo, OpenCodeEvent } from "@opencode/client";
 import type {
   AgentAdapter, AgentCapabilities, AgentEvent, AgentSession, AgentStatus,
-  CreateSessionOptions, MessagePage, MessageQuery, ModelSelection, PromptReceipt, PromptOutcome,
+  CreateSessionOptions, MessagePage, MessageQuery, ModelSelection, PendingNativeRequest, PromptReceipt, PromptOutcome,
 } from "../types.ts";
 import { createOpenCodeConnectionProvider } from "./connection.ts";
 import type { OpenCodeConnection, OpenCodeConnectionOptions } from "./connection.ts";
@@ -32,6 +32,41 @@ export interface OpenCodeAdapterOptions extends OpenCodeConnectionOptions {
 }
 
 const validSessionId = (id: string): boolean => /^ses_[a-zA-Z0-9]+$/.test(id);
+
+// Native action/resources, form titles, metadata and fields can contain secrets
+// or prompts. Only known action labels are safe to project verbatim.
+const permissionActions: Readonly<Record<string, string>> = {
+  shell: "Run a shell command",
+  bash: "Run a shell command",
+  read: "Read a file",
+  edit: "Modify a file",
+  write: "Write a file",
+  "tool.use": "Use a tool",
+  "provider.use": "Use a provider",
+  "integration.connect": "Connect an integration",
+  "integration.use": "Use an integration",
+  "mcp.use": "Use an MCP service",
+  "skill.use": "Use a skill",
+  "plugin.use": "Use a plugin",
+  "websearch.use": "Use web search",
+};
+
+function pendingRequests(permissions: readonly unknown[], forms: readonly unknown[]): PendingNativeRequest[] {
+  const requests: PendingNativeRequest[] = [];
+  for (const request of permissions.slice(0, 5)) {
+    const action = request && typeof request === "object" && "action" in request
+      ? request.action : undefined;
+    const summary = typeof action === "string" && Object.hasOwn(permissionActions, action)
+      ? permissionActions[action] : undefined;
+    requests.push(summary && typeof action === "string"
+      ? { category: "permission", summary, action }
+      : { category: "permission", summary: "Native permission requested" });
+  }
+  for (const _form of forms.slice(0, Math.max(0, 5 - requests.length))) {
+    requests.push({ category: "question", summary: "Native question or form requires an answer" });
+  }
+  return requests;
+}
 
 function modelRef(model: ModelSelection) {
   const separator = model.modelId.indexOf("/");
@@ -285,10 +320,16 @@ export class OpenCodeAdapter implements AgentAdapter {
           !active || typeof active !== "object" || Array.isArray(active)) {
         throw new Error("Invalid OpenCode activity or pending-request response.");
       }
-      if (permissions.some((request) => request.sessionID !== session.sessionId) ||
-          forms.some((form) => form.sessionID !== session.sessionId)) throw new Error("OpenCode returned another session's pending requests.");
-      if (permissions.length) return { state: "blocked", reason: "permission", message: "OpenCode is waiting for permission in its own UI." };
-      if (forms.length) return { state: "blocked", reason: "question", message: "OpenCode is waiting for an answer in its own UI." };
+      const foreign = (request: unknown): boolean => Boolean(request && typeof request === "object"
+        && "sessionID" in request && typeof request.sessionID === "string"
+        && request.sessionID !== session.sessionId);
+      if (permissions.some(foreign) || forms.some(foreign)) throw new Error("OpenCode returned another session's pending requests.");
+      if (permissions.length || forms.length) return {
+        state: "blocked",
+        reason: permissions.length ? "permission" : "question",
+        message: "OpenCode is waiting for a native decision in its own UI.",
+        pendingRequests: pendingRequests(permissions, forms),
+      };
       if (active[session.sessionId]) {
         if (active[session.sessionId]?.type !== "running") throw new Error("Invalid OpenCode activity state.");
         return { state: "working" };
