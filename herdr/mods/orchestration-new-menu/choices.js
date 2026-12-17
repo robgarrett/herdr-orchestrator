@@ -30,6 +30,10 @@ export async function loadConfiguredChoices({ readTextFile, exec, knownAgents, a
     if (menu.status !== "ready" || !Array.isArray(menu.adapters) || !menu.adapters.length) return [];
     let programs = [];
     try { programs = await knownAgents({ on: machine }); } catch {}
+    if (!machine && menu.adapters.includes("dummy")) programs = [
+      ...programs.filter(program => program.key !== "dummy"),
+      { key: "dummy", name: "Dummy", run: [installation.node, installation.coordinator, "dummy"], installed: true },
+    ];
     return configuredChoices(menu.adapters, programs);
   } catch { return []; }
 }

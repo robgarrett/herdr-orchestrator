@@ -59,17 +59,25 @@ export class ViewerCoordinator {
   }
 
   private action(task: Task, plan: ViewerPlan): ActionRequest {
+    const readOnly = plan.mode !== "interactive";
     return {
       id: randomUUID(), kind: "terminal.open",
-      summary: `Open read-only viewer for task ${task.id}: ${task.title}`,
+      summary: `Open ${readOnly ? "read-only viewer" : "interactive native session"} for task ${task.id}: ${task.title}`,
       targets: [
         task.directory, `session:${task.session!.sessionId}`, `connection:${task.session!.connectionId ?? "local"}`,
         `viewer:${plan.id}`, `space:${plan.terminal.spaceId}`,
         ...(plan.terminal.parentAddress ? [`parent:${plan.terminal.parentAddress}`] : []),
       ],
-      details: { taskId: task.id, session: task.session, plan, readOnly: true, ...(task.owner ? { owner: task.owner } : {}) },
+      details: { taskId: task.id, session: task.session, plan, readOnly, ...(task.owner ? { owner: task.owner } : {}) },
       expiresAt: new Date(Date.parse(this.now()) + 15 * 60_000).toISOString(),
     };
+  }
+
+  async openDefault(taskId: string): Promise<void> {
+    const task = await this.get(taskId);
+    if (task.session && !task.viewer && !task.viewerIssue && this.providers.get(task.session.adapterId)) {
+      await this.open(taskId);
+    }
   }
 
   async open(taskId: string, location: ViewerLocation = {}): Promise<Task> {
@@ -195,9 +203,9 @@ export class ViewerCoordinator {
         || JSON.stringify(action.details?.plan) !== JSON.stringify(viewer.plan)
         || JSON.stringify(action.details?.session) !== JSON.stringify(task.session)
         || action.details?.taskId !== task.id || action.kind !== "terminal.open"
-        || action.details?.readOnly !== true
+        || action.details?.readOnly !== (viewer.plan.mode !== "interactive")
         || JSON.stringify(action.targets) !== JSON.stringify(this.action(task, viewer.plan).targets)
-        || action.summary !== `Open read-only viewer for task ${task.id}: ${task.title}`) {
+        || action.summary !== this.action(task, viewer.plan).summary) {
         throw new CoordinatorError("Viewer inputs changed after approval.");
       }
       if (action.expiresAt && Date.parse(action.expiresAt) <= Date.parse(this.now())) throw new CoordinatorError("Viewer approval expired.");

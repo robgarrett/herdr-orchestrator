@@ -3,7 +3,7 @@
 This adapter uses the official `@opencode/client` Promise client for OpenCode V2.
 The client library is pinned to 2.4.4, but service discovery does not require
 that exact OpenCode installation version.
-No V1 API, private database, transcript scraping, or TUI input is involved.
+No V1 API, private database, transcript scraping, or automated TUI input is involved.
 
 ## Operations
 
@@ -62,9 +62,9 @@ for inspection, not silently deleted or recreated.
 ## Identity and lifecycle boundaries
 
 OpenCode session execution belongs to its server, not the terminal viewer.
-This adapter does not depend on Herdr terminal status or open a viewer. The
-[optional presentation layer](../../herdr/README.md) can attach a read-only Herdr
-viewer separately after authorization;
+This adapter does not depend on Herdr terminal status or open a terminal. The
+[optional presentation layer](../../herdr/README.md) opens a native interactive
+OpenCode client separately after authorization;
 closing it must not implicitly interrupt or delete the server session.
 
 An OpenCode handle contains `adapterId`, `sessionId`, `directory`, and
@@ -87,6 +87,24 @@ location/agent configuration; this does not grant destructive authorization.
 
 Identity/status preflight reads are advisory snapshots, not a distributed lock.
 Do not concurrently move or repurpose a session while another owner sends work.
+
+## Native interactive presentation
+
+The standard Herdr integration opens a native OpenCode terminal after the
+server session is created. It verifies the session, directory, and discovered
+server fingerprint, then launches `opencode --server URL -s SESSION` without a
+prompt. Authentication is obtained from local service discovery and passed in
+the child process environment, never terminal arguments or saved plans.
+Interactive presentation currently requires the same locally discoverable
+service and a platform supporting Node's `process.execve`.
+
+OpenCode 2.5.0 describes `-s` as continuing a session **or creating it if it
+does not exist**. Preflight verification cannot eliminate a race if the
+session disappears before OpenCode attaches. If it opens the home screen
+instead of the expected session, do not submit a prompt there; inspect the
+worker identity and reconnect explicitly. This is not an attach-only guarantee.
+Existing read-only viewer plans remain inspectable; other adapters may offer
+read-only presentation. Never blindly retry an uncertain terminal launch.
 
 ## Messages and events
 

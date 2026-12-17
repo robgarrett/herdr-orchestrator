@@ -1,8 +1,9 @@
-# Optional Herdr session viewers
+# Optional Herdr session presentation
 
-The coordinator can open a **read-only history/status viewer** for a task's
-existing OpenCode server session. This is presentation only, not a new worker,
-an interactive chat TUI, or a session resume.
+The standard integration opens an **interactive native OpenCode terminal** for
+an existing worker session. The human can interact with the worker and decide
+native permission requests there. Other adapters may provide read-only viewers.
+Presentation does not create another worker or resend its brief.
 
 ## Request a viewer
 
@@ -36,7 +37,7 @@ active session ambiguous are refused, not guessed. A session switch within the
 same process is not proof of the old session. Normal title/status changes for
 the same session are allowed; process/space/creation changes require rebinding.
 
-In default **automatic mode**, the first call opens the verified viewer without
+In default **automatic mode**, dispatch opens the available presentation without
 an extra human approval. In `approvalMode:"manual"` it instead saves an independent
 `terminal.open` approval under `task.viewer`, including the exact session,
 connection fingerprint, Node command, labels, space, and parent. It does not
@@ -64,9 +65,9 @@ node src/cli/coordinator.ts viewer TASK_ID --state .orchestrator/e2e.sqlite
 node src/cli/coordinator.ts viewer-status TASK_ID --state .orchestrator/e2e.sqlite
 ```
 
-No viewer opens automatically on submission, dispatch, or resume. Programmatic
-engines without an injected `SessionViewer` do not have presentation enabled.
-The standard runtime supplies the optional OpenCode/Herdr implementation.
+Presentation opens after dispatch, not submission or resume.
+Programmatic engines without an injected `SessionViewer` do not have
+presentation enabled. The standard runtime supplies the OpenCode implementation.
 
 ## Missing ownership and reconnects
 
@@ -95,45 +96,26 @@ ownership; it never kills, moves or duplicates a viewer.
 After changing the MCP server's source, reconnect **this MCP server** through
 `/mcps` to load its new tool catalog. Do not restart the shared OpenCode service.
 
-## What the viewer does
+## Native interaction
 
-- Uses the existing session's ID, directory, and endpoint fingerprint.
-- Verifies the session with read-only API calls both before approval and before
-  launch. The child verifies it again against the currently discovered service.
-- Opens a Node-based viewer, **not** `opencode --session ...`: the installed
-  native CLI documents that flag as create-if-missing, which is inappropriate
-  for this strict existing-session path.
-- Reads conversational text/history and native status, then subscribes to live
-  events. No polling loop, prompt forwarding, permission replies, or native
-  lifecycle mutations are implemented.
-- Enforces **GET-only HTTP requests** as defense in depth. There is no create,
-  resume, send, interrupt, archive, delete, or service-stop path.
-- Emits OSC 7501 reports with `app=opencode` and a `[viewer]` title for Herdr's
-  agents pane. Status reflects the server; unknown is blocked/unverified, not
-  idle. The terminal remains a viewer even when it reports a working session.
-- Sets a sanitized OSC 2 terminal title such as `[viewer] Layout Designer` on
-  startup, so unnamed tabs and sidebar rows show the worker title instead of
-  `OpenCode` or the internal `viewer-<id>` name. Explicit user tab names remain
-  untouched; internal UUID names/labels still identify viewers for recovery.
-- Sanitizes transcript controls before writing them to a terminal. Reasoning,
-  tools, and binary data are excluded by the existing text projection.
+The launcher verifies the session ID, directory and server fingerprint using
+read-only API calls, then runs the native OpenCode client with `--server` and
+`-s`. It sends no prompt or permission response. Credentials are discovered in
+memory and passed through the process environment, not terminal arguments,
+labels, approval records or generic error messages. This currently requires a
+locally discoverable OpenCode service and Node `process.execve` support.
 
-The initial display is capped at 20 pages of 50 native records; use
-`coordinator_results` for more history. Messages can update by ID during live
-execution. Connection gaps and compaction can require reopening/reading history;
-there is no automatic replay/reconnect.
-
-This initial viewer discovers the compatible local shared OpenCode service.
-Handles from a different endpoint fail affinity validation instead of silently
-connecting elsewhere. Credentials are discovered in memory, never put in
-terminal arguments, labels, approval records, or generic error messages.
+OpenCode's `-s` can also create a missing session. If the expected session
+disappears between verification and attachment, OpenCode may show its home
+screen; do not submit a prompt there. Inspect the worker identity first. Existing
+read-only viewer plans remain supported, but cannot accept native decisions.
 
 ## Closing, duplicates, and recovery
 
-Press **q**, Ctrl+C, or close the viewer pane to disconnect only the viewer.
-There is no chat input: keystrokes are never forwarded to OpenCode. Closing it
-does not interrupt native execution, cancel inbox work, delete history, or mark
-the task complete.
+Use OpenCode's native controls in an interactive tab. The human's input goes to
+that session, including permission decisions. Closing the terminal does not
+itself mark the task complete; refresh native state before drawing conclusions.
+In an existing read-only viewer, **q** disconnects the projection only.
 
 Use `coordinator_viewer_refresh` / `viewer-status` to update presentation state.
 The saved viewer terminal is distinct from the native session handle.
@@ -162,9 +144,10 @@ SQLite state, and MCP clients. It covers independent approvals, exact targets,
 GET-only access, close/cancellation isolation, duplicate requests, uncertain
 launches, parent/session changes, and terminal-control sanitization.
 
-No real viewer or model work is launched during tests. Live Herdr rendering,
-agents-pane placement, and closure while a native worker is executing still
-require an explicitly approved integration smoke test.
+Automated tests use synthetic sessions. An isolated OpenCode server and Herdr
+terminal were also used to verify that a native permission prompt appears,
+accepts a decision in the terminal, and clears in native status. This did not
+send model work or change the user's OpenCode permission settings.
 
 References: `hc run --help`, `hc --skill`, `herdr-app --skill`,
 [OpenCode CLI](https://opencode.ai/docs/cli), and

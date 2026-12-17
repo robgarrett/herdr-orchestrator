@@ -1,10 +1,10 @@
 # Herdr Orchestrator
 
-A minimal Node.js/TypeScript coordinator with an OpenCode integration and
-product-independent adapter interfaces for future integrations.
+A minimal Node.js/TypeScript coordinator with OpenCode and a local dummy
+integration, plus product-independent adapter interfaces.
 
-Product-specific runtime, viewers, parent verification, and MCP client setup live
-under `src/adapters/opencode/`. See [integration architecture](src/integrations/README.md)
+Product-specific runtime and presentation live under `src/adapters/`. See
+[integration architecture](src/integrations/README.md)
 for adding another product without coupling it to the coordinator.
 
 The commented [configuration example](examples/orchestrator.jsonc) includes
@@ -21,8 +21,8 @@ packages visual files, runtime configuration, and an operational skill together.
 The screenshot shows the Orchestration layout with **Release Reviewer**,
 **Runtime Engineer**, and **Layout Designer** viewers beneath the main OpenCode
 agent. These are idle screenshot-staging sessions, not three running development
-tasks. Each read-only viewer stays open until you press **q** to disconnect it;
-the native session and its history remain intact.
+tasks. The screenshot shows the earlier read-only viewer; current OpenCode
+workers open interactive native tabs after dispatch.
 
 The sidebar mods are adapted from
 [petekp/coordinator](https://github.com/petekp/coordinator). See
@@ -116,8 +116,8 @@ For the continuous workflow see **[the fleet guide](src/fleet/README.md)**.
   wakeups while the MCP host or explicit `fleet-watch` process runs.
 - MCP tasks get isolated owned worktrees by default. Cleanup is preview-first,
   non-force, and requires separate human terminal confirmation.
-- [Optional Herdr viewers](src/herdr/README.md) attach read-only to existing
-  sessions under the configured lifecycle policy, without resending work.
+- [Optional Herdr presentation](src/herdr/README.md) opens existing OpenCode
+  sessions interactively under the configured lifecycle policy, without resending work.
 - For reliable nesting, register your main native session and verified
   `parentAddress`, then submit with that `coordinatorSessionId`. Viewers inherit
   the task's snapshotted parent/space—not window focus. Reconnects use explicit
@@ -191,6 +191,37 @@ An explicit `--config` file must exist. Invalid or unreadable files fail rather
 than falling back. Optional settings use the same built-in defaults; changing
 the default adapter alone does not implicitly add it to the allowlist.
 
+### Try the dummy agent
+
+The local dummy echoes input and never calls a model or runs tools. To enable it
+in an existing installation, add `"dummy"` to `allowedAdapters` and add
+`"dummy": {}` under `adapters`; keep `"opencode"` as the default. Make the
+same changes to your local development config if using one. Reconnect the MCP
+host after changing its configuration. To show Dummy in the + menu, the installed
+`orchestration-new-menu` mod must also be updated from this version; updating
+the package alone does not replace installed mods.
+
+Select **Dummy** from either + menu, or run `node src/cli/coordinator.ts dummy`
+from a terminal. Enter text to echo it; `/q` closes the terminal without deleting
+the session. `/help` lists controls:
+
+- `/work` stays working; `/block permission` and `/block question` simulate
+  native requests. `/done` finishes the pending turn and `/interrupt` cancels it.
+- `/fail` simulates failure. The simulation commands may also be the first line
+  of a delegated worker brief; the coordinator can interrupt pending work.
+
+An echoed reply or `/done` reports a completed turn to Herdr, which can show
+the theme's done indicator until the terminal is viewed. The adapter itself
+remains idle after successful completion.
+
+Sessions, history, receipts and events persist in
+`$XDG_STATE_HOME/herdr-orchestrator/dummy.sqlite` (default
+`~/.local/state/herdr-orchestrator/dummy.sqlite`). Herdr, the MCP host and CLI
+must use the same `XDG_STATE_HOME`. The database contains conversation text.
+Dummy accepts model selections but does not use a model, and it cannot act as an
+MCP client or actually perform delegated work. Interactive worker viewers and
+parent verification use the same ownership checks as other integrations.
+
 [`SessionPolicy`](src/coordinator/session-policy.ts) applies these settings to
 session requests:
 
@@ -227,7 +258,7 @@ src/
     runtime.ts              # Config + registry + SQLite + engine wiring
     config.ts               # Strict project configuration loader and validation
     session-policy.ts       # Allowed adapters and model-default resolution
-  herdr/                    # Transport, optional read-only viewer, and command runner
+  herdr/                    # Transport, optional session presentation, and command runner
   workspace/                # Generic contracts, owned Git worktrees, safe sweep
   fleet/                    # Durable main-session binding, wake outbox, watcher
   state/

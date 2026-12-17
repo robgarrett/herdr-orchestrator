@@ -51,6 +51,10 @@ function endpointUrl(baseUrl: string): string {
   return url.href.replace(/\/+$/, "");
 }
 
+export function openCodeAuthority(baseUrl: string): string {
+  return `opencode:${createHash("sha256").update(endpointUrl(baseUrl)).digest("hex")}`;
+}
+
 /** Lazy, endpoint-affine connection; never calls Service.ensure/stop or runs a CLI. */
 export function createOpenCodeConnectionProvider(
   options: OpenCodeConnectionOptions = {},
@@ -76,7 +80,7 @@ export function createOpenCodeConnectionProvider(
       fetch: (input, init) => fetcher(input, { ...init, redirect: "error" }),
     });
     return {
-      id: `opencode:${createHash("sha256").update(baseUrl).digest("hex")}`,
+      id: openCodeAuthority(baseUrl),
       client,
     };
   };

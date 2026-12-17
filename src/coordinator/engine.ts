@@ -34,7 +34,13 @@ function nonempty(value: string, label: string): void {
   }
 }
 
-/** On-demand scheduler. All durable claims precede external I/O; ambiguous mutations are never retried. */
+function workerPrompt(task: Task): string {
+  return task.reportRequested
+    ? `${task.brief}\n\nBefore finishing, provide a final report to the coordinator covering the information requested in this task, what you did, relevant verification, and any failures, limitations, or unanswered items. Do not claim unverified results.`
+    : task.brief;
+}
+
+/** On-demand scheduler. All durable claims precede external mutations; ambiguous mutations are never retried. */
 export class CoordinatorEngine implements Coordinator {
   private readonly store: CoordinatorStateStore;
   private readonly policy: SessionPolicy;
@@ -89,7 +95,7 @@ export class CoordinatorEngine implements Coordinator {
       ...(options.model === undefined ? {} : { model: options.model }),
       ...(input.instructions === undefined ? {} : { instructions: input.instructions }),
       ...(worktree ? { worktree } : {}),
-      turn: 1,
+      turn: 1, reportRequested: true,
     };
     return this.store.transaction((tx) => {
       if (tx.getTask(id)) throw new CoordinatorError("Task ID already exists.");
@@ -166,7 +172,7 @@ export class CoordinatorEngine implements Coordinator {
         taskId: task.id,
         ...(kind === "workspace.create" ? { worktree: task.worktree }
           : kind === "agent.start" ? { options: this.createOptions(task) }
-          : { session: task.session, ...(kind === "agent.send" ? { prompt: task.brief } : {}) }),
+          : { session: task.session, ...(kind === "agent.send" ? { prompt: workerPrompt(task) } : {}) }),
       },
       expiresAt: new Date(Date.parse(this.now()) + 15 * 60_000).toISOString(),
     };
@@ -197,6 +203,7 @@ export class CoordinatorEngine implements Coordinator {
       });
     });
     await this.drive(taskId);
+    await this.viewers.openDefault(taskId);
   }
 
   /** Authorizes each mutation separately. At most worktree creation + session creation + initial send. */
@@ -276,7 +283,7 @@ export class CoordinatorEngine implements Coordinator {
           }
           case "agent.send":
             if (!session) throw new Error("No session.");
-            receipt = await adapter.sendPrompt(session, claimed.brief);
+            receipt = await adapter.sendPrompt(session, workerPrompt(claimed));
             break;
           case "agent.interrupt":
             if (!session) throw new Error("No session.");
@@ -365,7 +372,7 @@ export class CoordinatorEngine implements Coordinator {
         : action.kind === "agent.start"
         ? JSON.stringify(action.details?.options) !== JSON.stringify(this.createOptions(task))
         : JSON.stringify(action.details?.session) !== JSON.stringify(task.session))
-      || (action.kind === "agent.send" && action.details?.prompt !== task.brief);
+      || (action.kind === "agent.send" && action.details?.prompt !== workerPrompt(task));
     if (changed) throw new CoordinatorError("Task inputs no longer match the exact authorized action.");
   }
 
@@ -478,7 +485,7 @@ export class CoordinatorEngine implements Coordinator {
       // Retain prior briefs for review while dispatch handles the new send.
       tx.saveTask({
         ...rest, brief, previousBriefs: [...(task.previousBriefs ?? []), task.brief],
-        turn: (task.turn ?? 1) + 1, promptDelivered: false, observedWorking: false,
+        turn: (task.turn ?? 1) + 1, promptDelivered: false, observedWorking: false, reportRequested: true,
         status: "queued", updatedAt: this.now(),
       });
     });

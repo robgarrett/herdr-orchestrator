@@ -42,14 +42,25 @@ test("durable start/send approvals are distinct, exact, and independently enforc
   const send = (await engine.getTask(task.id))!.operation!.action;
   assert.equal(send.kind, "agent.send");
   assert.notEqual(send.id, start.id);
-  assert.equal(send.details?.prompt, task.brief);
+  assert.ok(String(send.details?.prompt).startsWith(task.brief));
+  assert.match(String(send.details?.prompt), /provide a final report to the coordinator/);
   assert.ok(send.targets.some((target) => target.startsWith("session:")));
   await gate.decide(send.id, true);
   await engine.dispatch(task.id);
   assert.deepEqual(calls.map((call) => call.method), ["create", "send"]);
+  assert.equal(calls.find((call) => call.method === "send")?.prompt, send.details?.prompt);
   assert.equal((await engine.getTask(task.id))?.promptDelivered, true);
   await assert.rejects(() => engine.dispatch(task.id), /not queued/);
   assert.equal((await gate.list()).length, 2);
+});
+
+test("legacy queued turns retain their original approved prompt", async () => {
+  const { engine, store, calls, submit } = coordinatorHarness({ gate: approveAll });
+  const task = await submit();
+  const { reportRequested: _reportRequested, ...legacy } = task;
+  await store.saveTask(legacy);
+  await engine.dispatch(task.id);
+  assert.equal(calls.find((call) => call.method === "send")?.prompt, task.brief);
 });
 
 test("pending, blocked, and uncertain tasks hold slots; queue advances only after observed completion", async () => {

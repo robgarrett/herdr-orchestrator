@@ -115,7 +115,8 @@ it, without interrupting or deleting the native session.
   explicitly listed under `adapters` appear, in config order. `allowedAdapters`
   and `defaultAdapter` do not populate this menu.
 - Herdr supplies names, icons, launch commands and installation checks for those
-  keys. Configured agents that are unavailable are disabled as “not installed”;
+  keys, except the local `dummy` integration, which uses the installed operator
+  CLI. Configured agents that are unavailable are disabled as “not installed”;
   detected agents absent from the config are not added.
 - Missing/unreadable config or an empty `adapters` object produces no agent
   section. Terminal, New space, New worktree and Open worktree remain available.

@@ -8,7 +8,10 @@ interpret native session IDs, status records, or client configuration formats.
 
 - `createAdapter`: native worker lifecycle and history.
 - `createParentResolver`: verify the **main agent's** native session in Herdr.
-- `createViewer`: present this product's **worker** sessions read-only.
+- `createViewer`: present this product's **worker** sessions. Declare
+  `mode: "interactive"` only when the human can use the native session; omit
+  it for read-only presentation. Presentation opens after dispatch when
+  ownership is verified.
 - `client`: main-agent MCP configuration and installation locations.
 - `runtimeDependencies`: dependency names checked during installation.
 
@@ -26,15 +29,18 @@ default selection/dependencies are composed in `defaults.ts`.
 The MCP **server** is product-neutral. MCP **client configuration** is not:
 `scripts/install.ts --client ID` selects a registered client's format and skill
 location independently of the default worker adapter in `orchestrator.json`.
-Only OpenCode ships today; selecting an unregistered product is an error.
+Only OpenCode ships as an MCP client; selecting an unregistered client is an error.
+The local Dummy integration also implements the adapter, parent and interactive
+viewer contracts. It echoes rather than performing work, and uses a separate
+persistent local SQLite database. See [the dummy guide](../../README.md#try-the-dummy-agent).
 
 OpenCode implementation:
 
 - `src/adapters/opencode/integration.ts`: capability wiring.
 - `src/adapters/opencode/installation.ts`: OpenCode V2 MCP definition.
-- `src/adapters/opencode/herdr/`: parent records, GET-only reader, viewer and CLI.
+- `src/adapters/opencode/herdr/`: parent records, GET-only reader, native
+  terminal launcher, and legacy read-only viewer.
 
-Shared Herdr rendering accepts product identity explicitly and exposes no
-mutators. OpenCode retains `app=opencode`, its standard icon, and `[viewer]`
-titles. Saved viewers using the previous CLI path can still be inspected, but
-that obsolete command is never relaunched.
+The presentation contract has no permission-decision method. The native harness
+remains authoritative. Saved read-only viewers using the previous CLI path can
+still be inspected, but that obsolete command is never relaunched.

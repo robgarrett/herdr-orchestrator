@@ -116,8 +116,9 @@ test("CLI inspects effective settings and fails closed for invalid explicit conf
   assert.equal(output.configSource, path);
   assert.equal(output.config.adapters.opencode.model.modelId, "fixture/model");
   assert.equal(output.config.allowModelOverrides, false);
-  assert.deepEqual(output.adapters.map((adapter: { id: string }) => adapter.id), ["opencode"]);
+  assert.deepEqual(output.adapters.map((adapter: { id: string }) => adapter.id), ["opencode", "dummy"]);
   assert.equal(output.adapters[0].allowed, true);
+  assert.equal(output.adapters[1].allowed, false);
   await assert.rejects(() => run(process.execPath, [cli, "--config", join(directory, "missing.json")]));
   const native = await run(process.execPath, [cli, "--json"], { cwd: directory });
   assert.equal(JSON.parse(native.stdout).configSource, "built-in defaults");

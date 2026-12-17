@@ -59,6 +59,8 @@ test("watcher dispatches within cap and wakes the same coordinator once for comp
   assert.equal(h.wakes.length, 1);
   assert.equal(h.wakes[0]?.session.sessionId, "main");
   assert.match(h.wakes[0]!.prompt, new RegExp(task.id));
+  assert.match(h.wakes[0]!.prompt, /read the worker's final report/);
+  assert.match(h.wakes[0]!.prompt, /missing or incomplete, keep the task in review/);
   assert.equal((await h.engine.getTask(next.id))?.promptDelivered, true);
   h.state.status = { state: "working" };
   await h.fleet.tick();
@@ -83,6 +85,22 @@ test("blocked workers notify but do not bypass native permission decisions or fr
   assert.equal(h.wakes.length, 1);
 });
 
+test("a deferred worker tab is reported once while execution continues", async () => {
+  const h = fleetHarness();
+  const task = await h.submit();
+  await h.fleet.register("main", "/example");
+  await h.fleet.tick();
+  const started = (await h.engine.getTask(task.id))!;
+  await h.store.saveTask({ ...started, viewerIssue: "No verified parent; no terminal was opened." });
+  h.state.status = { state: "working" };
+  await h.fleet.tick();
+  assert.equal(h.wakes.length, 1);
+  assert.match(h.wakes[0]!.prompt, /No verified parent/);
+  await h.fleet.tick();
+  assert.equal(h.wakes.length, 1);
+  assert.equal((await h.engine.getTask(task.id))?.slotReserved, true);
+});
+
 test("changed native request summaries wake once and require human action in the native UI", async () => {
   const h = fleetHarness();
   const task = await h.submit();
@@ -99,7 +117,7 @@ test("changed native request summaries wake once and require human action in the
   assert.deepEqual(saved?.agentStatus, h.state.status);
   assert.match(h.wakes[0]!.prompt, new RegExp(task.id));
   assert.match(h.wakes[0]!.prompt, /Read a file/);
-  assert.match(h.wakes[0]!.prompt, /ask the human/i);
+  assert.match(h.wakes[0]!.prompt, /report the block/i);
   assert.match(h.wakes[0]!.prompt, /native UI/);
   assert.match(h.wakes[0]!.prompt, /not proof of a native decision/);
   await h.fleet.tick();

@@ -10,15 +10,15 @@ import { createAdapterRegistry } from "../../src/adapters/index.ts";
 import { AdapterRegistry } from "../../src/adapters/registry.ts";
 import { ScaffoldAdapter } from "../../src/adapters/scaffold-adapter.ts";
 
-test("registers only the shipped OpenCode adapter without connecting", () => {
+test("registers shipped adapters without connecting", () => {
   const registry = createAdapterRegistry();
   assert.deepEqual(registry.list().map((adapter) => adapter.id), [
-    "opencode",
+    "opencode", "dummy",
   ]);
   for (const adapter of registry.list()) {
     assert.equal(adapter.capabilities().createSession, true);
-    assert.equal(adapter.capabilities().events, adapter.id === "opencode");
-    assert.equal(typeof adapter.watch, adapter.id === "opencode" ? "function" : "undefined");
+    assert.equal(adapter.capabilities().events, true);
+    assert.equal(typeof adapter.watch, "function");
   }
 });
 

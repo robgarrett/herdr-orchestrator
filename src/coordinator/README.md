@@ -102,13 +102,16 @@ separate `workspace.create` request in manual mode.
    the action.
 4. Ask the main agent to dispatch/tick again. It creates the session, saves its
    native handle, and requests a **separate agent.send approval** containing the
-   exact brief and session target.
+   exact prompt and session target. New turns append a request for a final report.
 5. Approve that request in the human terminal. Dispatch/tick again to send it.
    Acknowledgement means accepted/queued, **not completed**.
 6. Use `coordinator_refresh` or `coordinator_tick` to observe progress, and
    `coordinator_results` for cursor-paginated conversational text.
 7. After observed execution becomes idle, the task enters `review`. Inspect
-   results and any changed code/tests before calling `coordinator_complete`.
+   all result pages, the final report, and any changed code/tests before calling
+   `coordinator_complete`. If the report is missing or incomplete, keep the task
+   in review and request an explicit follow-up when appropriate. A model may not
+   produce a complete report, so the coordinator must check it.
    Completion marks metadata only; it performs no merge, push, or cleanup.
 
 Tools may have an MCP-server prefix in your client; discover their actual names.
@@ -155,13 +158,14 @@ MCP server/database to untrusted users. Domains scope queries, not authenticatio
 See the [viewer guide](../herdr/README.md). Register the main session and verified
 parent before submission; `coordinator_viewer_open({taskId})` inherits that owned
 context. Missing/stale ownership defers presentation, never execution.
-Automatic mode opens on a valid request; in manual mode,
+Automatic mode opens available presentations after dispatch; in manual mode,
 approve the separate `terminal.open` request and repeat the **viewer tool**.
 Do not dispatch/resend the task to view it.
-The read-only viewer streams projected history/status and cannot create/resume
-sessions or submit prompts. Its approval/state lives in `task.viewer`,
-independently of execution status, agent operations, and worker-slot accounting.
-Closing it only disconnects presentation; native execution and history remain.
+OpenCode presentation attaches a native interactive client to the existing
+session. The human can interact with it and make native permission decisions.
+Its approval/state lives in `task.viewer`, independently of execution status,
+agent operations, and worker-slot accounting. Other adapters can provide
+read-only presentation.
 
 ## State, slots, and approval lifetime
 

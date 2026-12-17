@@ -17,6 +17,8 @@ export interface ViewerPlan {
   readonly id: string;
   readonly taskId: string;
   readonly session: AgentSession;
+  /** Omitted on existing plans, which are always read-only. */
+  readonly mode?: "interactive";
   readonly terminal: OpenTerminalOptions;
   readonly parentFingerprint?: string;
   readonly owner?: CoordinatorOwner;
@@ -25,6 +27,8 @@ export interface ViewerPlan {
 /** Presentation only: there are deliberately no prompt, resume, interrupt, or delete methods. */
 export interface SessionViewer {
   readonly adapterId: string;
+  /** Whether new presentations may accept input in the native client. */
+  readonly mode?: "interactive";
   verifyOwner(owner: CoordinatorOwner): Promise<void>;
   prepare(session: AgentSession, task: { id: string; title: string; owner?: CoordinatorOwner }, id: string, location: ViewerLocation): Promise<ViewerPlan>;
   open(plan: ViewerPlan): Promise<TerminalHandle>;

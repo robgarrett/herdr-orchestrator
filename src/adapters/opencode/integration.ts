@@ -18,6 +18,6 @@ export function createOpenCodeIntegration(): AgentIntegration {
     client: openCodeInstallation,
     createAdapter: () => new OpenCodeAdapter(),
     createParentResolver: (transport) => new OpenCodeParentContext(transport),
-    createViewer: ({ transport, verifyOwner }) => new OpenCodeHerdrViewer({ transport, verifyOwner }),
+    createViewer: ({ transport, verifyOwner }) => new OpenCodeHerdrViewer({ transport, verifyOwner, interactive: true }),
   };
 }

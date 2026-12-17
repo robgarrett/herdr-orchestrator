@@ -60,7 +60,11 @@ test("follow-up turns reuse existing sessions and preserve briefs; queued stop n
   assert.equal(followed.turn, 2);
   assert.deepEqual(followed.previousBriefs, [task.brief]);
   assert.equal(h.calls.filter((call) => call.method === "create").length, 1);
-  assert.deepEqual(h.calls.filter((call) => call.method === "send").map((call) => call.prompt), [task.brief, "Second explicit turn"]);
+  const prompts = h.calls.filter((call) => call.method === "send").map((call) => call.prompt);
+  assert.equal(prompts.length, 2);
+  assert.ok(prompts[0]?.startsWith(task.brief));
+  assert.ok(prompts[1]?.startsWith("Second explicit turn"));
+  assert.ok(prompts.every((prompt) => prompt?.includes("provide a final report to the coordinator")));
   await assert.rejects(() => h.engine.send(task.id, "Overlap"), /review/);
   const queued = await h.submit("Cancelled");
   assert.equal((await h.engine.stop(queued.id)).status, "parked");

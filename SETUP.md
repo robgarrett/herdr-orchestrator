@@ -11,7 +11,7 @@ workflow; ask before a global npm installation or any configuration changes.
 
 Like the original [Coordinator layout](https://github.com/petekp/coordinator/tree/f4557f16ffeea7bec5a3ae2f79dc2f1dc77696df/herdr),
 this layout nests helpers beneath their parent in the sidebar. This project adds
-an OpenCode-backed orchestrator and optional read-only viewers; it does not
+an OpenCode-backed orchestrator and interactive worker tabs; it does not
 install the original project's Claude Code skill or inbox plugin.
 
 The screenshot's three viewers are idle staging sessions. Installing the layout
@@ -273,7 +273,8 @@ Only entries under `adapters` populate the layout's tab-bar and Agents + menus:
 }
 ```
 
-Herdr supplies the icons and launch commands. Unavailable configured agents show
+Herdr supplies the icons and launch commands for recognized agents. The local
+`dummy` adapter uses the installed Node/operator CLI instead. Unavailable configured agents show
 “not installed” and cannot be selected. Missing/unreadable configuration or an
 empty `adapters` object leaves only Terminal, New space and worktree actions;
 there is no detected-agent fallback. Menu membership does not use
@@ -284,6 +285,11 @@ The layout installer creates
 and operator CLI paths. A layout-only installation can point at an existing
 config using `--config-path`; without a readable config it shows no agents.
 Shipped Herdr mods and existing configuration are not overwritten.
+To try Dummy, add `"dummy": {}` under `adapters` and `"dummy"` to
+`allowedAdapters`; see [Try the dummy agent](README.md#try-the-dummy-agent).
+Existing installations also need a reviewed update of the installed
+`orchestration-new-menu` mod; changing the package or config alone does not
+replace it.
 
 ## 6. Read-only smoke test
 
@@ -302,12 +308,11 @@ print a short ready message and finish its turn—no file changes, commands,
 delegation, or wait loops. Respect the configured worker limit; all three
 sessions need not execute at once.
 
-Verify the main agent's actual Herdr terminal, then open one viewer per task
-with that explicit parent/space. The viewers appear nested beneath the main
-agent and remain open while the workers are idle. Press **q** in each viewer
-when finished; that disconnects presentation only, preserving native sessions
-and history. Review project names, machine names, paths, and conversation text
-before sharing a screenshot.
+Verify the main agent's actual Herdr terminal and register it as the parent.
+Worker tabs open beneath the main agent after dispatch. Use OpenCode's native
+controls or close the tab when finished; `q` is not a viewer shortcut in an
+interactive session. Review project names, machine names, paths, and conversation
+text before sharing a screenshot.
 
 ## 7. Enable long-running coordination
 

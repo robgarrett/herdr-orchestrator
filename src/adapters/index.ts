@@ -4,6 +4,8 @@
  */
 
 import { createOpenCodeIntegration } from "./opencode/integration.ts";
+import { DummyAdapter } from "./dummy/index.ts";
+import { DummyParentContext, DummyViewer } from "./dummy/presentation.ts";
 import { IntegrationRegistry } from "../integrations/registry.ts";
 import type { AdapterRegistry } from "./registry.ts";
 
@@ -11,6 +13,12 @@ import type { AdapterRegistry } from "./registry.ts";
 export function createIntegrationRegistry(): IntegrationRegistry {
   const integrations = new IntegrationRegistry();
   integrations.register(createOpenCodeIntegration());
+  integrations.register({
+    id: "dummy",
+    createAdapter: () => new DummyAdapter(),
+    createParentResolver: (transport) => new DummyParentContext(transport),
+    createViewer: ({ transport, verifyOwner }) => new DummyViewer(transport, verifyOwner),
+  });
   return integrations;
 }
 

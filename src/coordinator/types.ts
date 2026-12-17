@@ -54,6 +54,8 @@ export interface Task {
   readonly slotReserved?: boolean;
   readonly operation?: TaskOperation;
   readonly promptDelivered?: boolean;
+  /** New turns include a request for a final report; absent on legacy turns. */
+  readonly reportRequested?: boolean;
   readonly observedWorking?: boolean;
   readonly agentStatus?: AgentStatus;
   readonly issue?: string;

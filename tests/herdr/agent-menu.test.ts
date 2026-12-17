@@ -76,10 +76,26 @@ test("chooser uses the explicit installation config and literal argv, without re
       ];
     },
   });
+
   assert.deepEqual(choices.map((choice: { key: string }) => choice.key), ["opencode"]);
   assert.deepEqual(calls, [[installation.node, [
     installation.coordinator, "agent-menu", "--config", installation.config,
   ], { on: null, timeout: 5000 }]]);
+});
+
+test("configured dummy uses the local installed launcher rather than Herdr program detection", async () => {
+  const installation = { node: "/node", coordinator: "/package/bin/herdr-orchestrator.js", config: "/config" };
+  const load = (machine: string | null) => loadConfiguredChoices({
+    appHome: () => "/herdr", machine, readTextFile: async () => JSON.stringify(installation),
+    exec: async () => ({ code: 0, stdout: '{"status":"ready","adapters":["opencode","dummy"]}' }),
+    knownAgents: async () => [{ key: "opencode", run: ["opencode"], installed: true }],
+  });
+  const local = await load(null);
+  assert.equal(local[1].name, "Dummy");
+  assert.equal(local[1].installed, true);
+  assert.deepEqual(local[1].run, ["/node", "/package/bin/herdr-orchestrator.js", "dummy"]);
+  const remote = await load("remote");
+  assert.equal(remote[1].installed, false);
 });
 
 test("missing, empty and unreadable menu config never fall back to installed agents or cached choices", async () => {

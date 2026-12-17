@@ -49,6 +49,35 @@ test("viewer opening requires independent terminal.open approval and never chang
   assert.equal(h.calls.length, 0);
 });
 
+test("interactive presentation opens by default after dispatch without creating or sending twice", async () => {
+  const fake = fakeViewer();
+  const provider = {
+    ...fake.provider,
+    mode: "interactive" as const,
+    async prepare(...args: Parameters<typeof fake.provider.prepare>) {
+      return { ...await fake.provider.prepare(...args), mode: "interactive" as const };
+    },
+  };
+  const h = coordinatorHarness({ gate: approveAll, viewer: provider });
+  const task = await h.submit();
+  await h.engine.dispatch(task.id);
+  const result = await h.engine.getTask(task.id);
+  assert.equal(result?.viewer?.phase, "open");
+  assert.equal(result?.viewer?.action.details?.readOnly, false);
+  assert.equal(fake.state.opened, 1);
+  assert.deepEqual(h.calls.map((call) => call.method), ["create", "send"]);
+});
+
+test("read-only-only providers open a labeled read-only presentation after dispatch", async () => {
+  const fake = fakeViewer();
+  const h = coordinatorHarness({ gate: approveAll, viewer: fake.provider });
+  const task = await h.submit();
+  await h.engine.dispatch(task.id);
+  const opened = await h.engine.openViewer(task.id);
+  assert.equal(opened.viewer?.action.details?.readOnly, true);
+  assert.equal(fake.state.opened, 1);
+});
+
 test("denied and expired viewer approvals leave running work and slot reservations unchanged", async () => {
   let clock = fixedTime;
   const store = new MemoryStateStore();

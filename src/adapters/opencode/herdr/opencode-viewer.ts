@@ -1,10 +1,12 @@
 /**
  * Prepares and locates Herdr viewers for existing OpenCode sessions, validating
- * ownership and launch identity without starting another native agent client.
+ * ownership and launch identity for either a read-only viewer or native client.
  */
 
 import { fileURLToPath } from "node:url";
-import { isAbsolute } from "node:path";
+import { basename, isAbsolute } from "node:path";
+import { Service } from "@opencode/client/service";
+import { openCodeAuthority } from "../connection.ts";
 import { HcTerminalTransport } from "../../../herdr/hc-transport.ts";
 import type { AgentSession } from "../../types.ts";
 import type { AgentTerminalTransport, TerminalHandle } from "../../../herdr/types.ts";
@@ -23,22 +25,46 @@ const LEGACY_CLI_PATH = fileURLToPath(new URL(
   import.meta.url.endsWith(".js") ? "../../../herdr/opencode-viewer-cli.js" : "../../../herdr/opencode-viewer-cli.ts",
   import.meta.url,
 ));
+const TERMINAL_CLI_PATH = fileURLToPath(new URL(
+  import.meta.url.endsWith(".js") ? "./opencode-terminal-cli.js" : "./opencode-terminal-cli.ts",
+  import.meta.url,
+));
 
-/** A read-only session projection, not the native CLI's create-if-missing --session mode. */
+function nativeForeground(plan: ViewerPlan, terminal: {
+  foreground?: { argv: readonly string[] }; status?: { app?: string };
+  records?: Readonly<Record<string, { app?: string }>>;
+}): boolean {
+  const argv = terminal.foreground?.argv;
+  const records = Object.entries(terminal.records ?? {}).filter(([, record]) => record.app === "opencode");
+  return Boolean(plan.mode === "interactive" && argv && terminal.status?.app === "opencode"
+    && (!records.length || (records.length === 1 && records[0]![0] === plan.session.sessionId))
+    && basename(argv[0] ?? "") === "opencode"
+    && JSON.stringify(argv.slice(1)) === JSON.stringify([
+      "--server", plan.terminal.argv[5]!.slice("--endpoint=".length), "-s", plan.session.sessionId,
+    ]));
+}
+
+/** Keeps legacy read-only viewers inspectable when native presentation is enabled. */
 export class OpenCodeHerdrViewer implements SessionViewer {
   readonly adapterId = "opencode";
+  readonly mode?: "interactive";
   private readonly transport: AgentTerminalTransport;
   private readonly reader: Pick<SessionReader, "attachSession">;
   private readonly ownerVerifier: ((owner: CoordinatorOwner) => Promise<void>) | undefined;
+  private readonly discover: typeof Service.discover;
 
   constructor(options: {
     transport?: AgentTerminalTransport;
     reader?: Pick<SessionReader, "attachSession">;
     verifyOwner?: (owner: CoordinatorOwner) => Promise<void>;
+    interactive?: boolean;
+    discover?: typeof Service.discover;
   } = {}) {
     this.transport = options.transport ?? new HcTerminalTransport();
     this.reader = options.reader ?? createOpenCodeSessionReader();
     this.ownerVerifier = options.verifyOwner;
+    this.discover = options.discover ?? Service.discover;
+    if (options.interactive) this.mode = "interactive";
   }
 
   private validate(session: AgentSession): void {
@@ -84,25 +110,36 @@ export class OpenCodeHerdrViewer implements SessionViewer {
     }
     await this.verifyOwner(owner);
     await this.verifySession(session);
-    return this.plan(session, task, id, { spaceId, parentAddress }, fingerprint);
+    let endpoint: string | undefined;
+    if (this.mode === "interactive") {
+      if (!process.execve) throw new Error("Native terminal launch is unavailable on this platform.");
+      const discovered = await this.discover();
+      if (!discovered || openCodeAuthority(discovered.url) !== session.connectionId
+        || (discovered.auth && discovered.auth.username !== "opencode")) {
+        throw new Error("The native OpenCode terminal cannot verify this server.");
+      }
+      endpoint = discovered.url;
+    }
+    return this.plan(session, task, id, { spaceId, parentAddress }, fingerprint, endpoint);
   }
 
-  private plan(session: AgentSession, task: { id: string; title: string; owner?: CoordinatorOwner }, id: string, location: ViewerLocation, fingerprint?: string): ViewerPlan {
+  private plan(session: AgentSession, task: { id: string; title: string; owner?: CoordinatorOwner }, id: string, location: ViewerLocation, fingerprint?: string, endpoint?: string): ViewerPlan {
     return {
-      id, taskId: task.id, session: { ...session },
+      id, taskId: task.id, session: { ...session }, ...(endpoint ? { mode: "interactive" } : {}),
       terminal: {
         name: `viewer-${id.replaceAll("-", "").slice(0, 24)}`,
         directory: session.directory,
         argv: [
-          process.execPath, CLI_PATH,
+          process.execPath, endpoint ? TERMINAL_CLI_PATH : CLI_PATH,
           `--session=${session.sessionId}`, `--directory=${session.directory}`,
-          `--connection=${session.connectionId}`, `--title=${task.title}`,
+          `--connection=${session.connectionId}`, endpoint ? `--endpoint=${endpoint}` : `--title=${task.title}`,
         ],
         ...location,
         labels: {
           "orchestrator.viewer": id, "orchestrator.task": task.id,
           "orchestrator.adapter": session.adapterId, "orchestrator.session": session.sessionId,
           "orchestrator.connection": session.connectionId!,
+          ...(endpoint ? { "orchestrator.presentation": "interactive" } : {}),
           ...(task.owner ? { "orchestrator.owner": task.owner.id, "orchestrator.parent-session": task.owner.session.sessionId } : {}),
         },
       },
@@ -118,15 +155,19 @@ export class OpenCodeHerdrViewer implements SessionViewer {
       || (plan.terminal.parentAddress !== undefined && !/^t[a-z0-9]+$/.test(plan.terminal.parentAddress))) {
       throw new Error("Invalid viewer identity or location.");
     }
-    const title = plan.terminal.argv[5]?.slice("--title=".length);
-    if (!plan.terminal.argv[5]?.startsWith("--title=") || title === undefined) throw new Error("Invalid viewer command.");
+    const interactive = plan.mode === "interactive";
+    const argument = plan.terminal.argv[5];
+    if (!argument?.startsWith(interactive ? "--endpoint=" : "--title=")) throw new Error("Invalid viewer command.");
+    const endpoint = interactive ? argument.slice("--endpoint=".length) : undefined;
+    if (endpoint && openCodeAuthority(endpoint) !== plan.session.connectionId) throw new Error("Wrong terminal authority.");
+    const title = interactive ? "" : argument.slice("--title=".length);
     if (plan.owner && (plan.terminal.parentAddress !== plan.owner.presentation?.parentAddress
       || plan.terminal.spaceId !== plan.owner.presentation?.spaceId
       || plan.parentFingerprint !== plan.owner.presentation?.fingerprint)) throw new Error("Viewer owner/location changed.");
     let expected = this.plan(plan.session, { id: plan.taskId, title, ...(plan.owner ? { owner: plan.owner } : {}) }, plan.id, {
       ...(plan.terminal.spaceId === undefined ? {} : { spaceId: plan.terminal.spaceId }),
       ...(plan.terminal.parentAddress === undefined ? {} : { parentAddress: plan.terminal.parentAddress }),
-    }, plan.parentFingerprint);
+    }, plan.parentFingerprint, endpoint);
     if (allowLegacy && plan.terminal.argv[1] === LEGACY_CLI_PATH) {
       // Read-only recovery of old saved plans. Never relaunch an obsolete entrypoint.
       expected = { ...expected, terminal: {
@@ -144,7 +185,18 @@ export class OpenCodeHerdrViewer implements SessionViewer {
     const existing = await this.find(plan);
     if (existing) return existing;
     await this.verifyOwner(plan.owner); // Recheck after terminal enumeration, immediately before launch.
-    return this.transport.openTerminal(plan.terminal);
+    const handle = await this.transport.openTerminal(plan.terminal);
+    if (plan.mode !== "interactive") return handle;
+    for (let attempt = 0; attempt < 50; attempt++) {
+      const terminal = await this.transport.getTerminal(handle.address);
+      if (!terminal || terminal.state !== "live") throw new Error("Interactive terminal exited before readiness.");
+      if (nativeForeground(plan, terminal)) {
+        const verified = await this.find(plan, handle);
+        if (verified) return verified;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    throw new Error("Interactive terminal readiness was not verified.");
   }
 
   async find(plan: ViewerPlan, handle?: TerminalHandle): Promise<TerminalHandle | undefined> {
@@ -156,11 +208,14 @@ export class OpenCodeHerdrViewer implements SessionViewer {
     if (matches.length > 1) throw new Error("Multiple terminals claim this viewer; inspect them before proceeding.");
     const terminal = matches[0];
     if (!terminal) return undefined;
+    const foreground = terminal.foreground?.argv;
+    const native = nativeForeground(plan, terminal);
     if (JSON.stringify(terminal.argv) !== JSON.stringify(plan.terminal.argv)
       || Object.entries(plan.terminal.labels ?? {}).some(([key, value]) => terminal.labels[key] !== value)
       || terminal.labels["herdr.space"] !== plan.terminal.spaceId
       || terminal.parentAddress !== plan.terminal.parentAddress
-      || (terminal.foreground && JSON.stringify(terminal.foreground.argv) !== JSON.stringify(plan.terminal.argv))) {
+      || (plan.mode === "interactive" ? !native
+        : foreground && JSON.stringify(foreground) !== JSON.stringify(plan.terminal.argv))) {
       throw new Error("Viewer terminal identity changed; no terminal was opened.");
     }
     return { address: terminal.address, ...(handle?.tabId ? { tabId: handle.tabId } : {}) };

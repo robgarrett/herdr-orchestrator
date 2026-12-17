@@ -63,6 +63,78 @@ test("viewer preparation is read-only and opening only launches the dedicated vi
   assert.ok(h.calls.every((call) => call.method === "GET"));
 });
 
+test("interactive presentation targets the existing session and authenticated server without sending work", async () => {
+  const h = harness();
+  class ReadyTransport extends FakeViewerTransport {
+    override async openTerminal(options: Parameters<FakeViewerTransport["openTerminal"]>[0]) {
+      const handle = await super.openTerminal(options);
+      const terminal = this.terminals[0]!;
+      this.terminals[0] = {
+        ...terminal, status: { app: "opencode", state: "idle" },
+        foreground: { pid: 123, argv: ["/opt/bin/opencode", "--server", "http://127.0.0.1:4096", "-s", SESSION_ID] },
+      };
+      return handle;
+    }
+  }
+  const transport = new ReadyTransport();
+  const viewer = new OpenCodeHerdrViewer({
+    transport, reader: h.adapter, interactive: true,
+    verifyOwner: async () => {},
+    discover: async () => ({
+      url: "http://127.0.0.1:4096",
+      auth: { type: "basic", username: "opencode", password: "synthetic-secret" },
+    }),
+  });
+  const session = await h.attach();
+  const plan = await viewer.prepare(session, task, VIEWER_ID, {});
+  assert.equal(plan.mode, "interactive");
+  assert.ok(plan.terminal.argv[1]?.endsWith("/opencode-terminal-cli.ts"));
+  assert.ok(plan.terminal.argv.includes(`--session=${SESSION_ID}`));
+  assert.ok(plan.terminal.argv.includes("--endpoint=http://127.0.0.1:4096"));
+  assert.ok(!JSON.stringify(plan).includes("synthetic-secret"));
+  await viewer.open(plan);
+  await viewer.open(plan);
+  assert.equal(transport.opened.length, 1);
+  assert.ok(h.calls.every((call) => call.method === "GET"));
+  assert.equal(h.calls.some((call) => call.url.pathname.endsWith("/prompt")), false);
+  transport.terminals[0] = {
+    ...transport.terminals[0]!,
+    records: { ses_other: { app: "opencode", state: "idle" } },
+  };
+  await assert.rejects(() => viewer.find(plan), /identity changed/);
+});
+
+test("interactive presentation refuses a different server before creating a terminal", async () => {
+  const h = harness();
+  const transport = new FakeViewerTransport();
+  const viewer = new OpenCodeHerdrViewer({
+    transport, reader: h.adapter, interactive: true, verifyOwner: async () => {},
+    discover: async () => ({ url: "http://127.0.0.1:4097", auth: undefined }),
+  });
+  const session = await h.attach();
+  await assert.rejects(() => viewer.prepare(session, task, VIEWER_ID, {}), /cannot verify this server/);
+  assert.equal(transport.opened.length, 0);
+});
+
+test("interactive launch is not acknowledged when the native terminal exits before readiness", async () => {
+  class ExitedTransport extends FakeViewerTransport {
+    override async openTerminal(options: Parameters<FakeViewerTransport["openTerminal"]>[0]) {
+      const handle = await super.openTerminal(options);
+      this.terminals[0] = { ...this.terminals[0]!, state: "finished" };
+      return handle;
+    }
+  }
+  const h = harness();
+  const transport = new ExitedTransport();
+  const viewer = new OpenCodeHerdrViewer({
+    transport, reader: h.adapter, interactive: true, verifyOwner: async () => {},
+    discover: async () => ({ url: "http://127.0.0.1:4096", auth: undefined }),
+  });
+  const plan = await viewer.prepare(await h.attach(), task, VIEWER_ID, {});
+  await assert.rejects(() => viewer.open(plan), /exited before readiness/);
+  assert.equal(transport.opened.length, 1);
+});
+
 test("saved legacy viewer plans remain inspectable but cannot relaunch obsolete entrypoints", async () => {
   const h = harness();
   const transport = new FakeViewerTransport();

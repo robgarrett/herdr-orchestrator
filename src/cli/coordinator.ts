@@ -38,6 +38,7 @@ async function main(): Promise<void> {
   if (values.help) {
     console.log(`Usage: npm run coordinator -- COMMAND [ID] [--config PATH] [--state PATH]
 Commands:
+  dummy (interactive local echo agent)
   agent-menu (read only; lists only explicit adapters; no config means no agents)
   agent-rename --space SPACE_ID --title TEXT --since MS [--program NAME] [--timeout MS]
     (titles the one agent session just launched in that space; ambiguity is refused)
@@ -61,6 +62,12 @@ Sweep removal and uncertain recovery always require a human terminal.`);
     return;
   }
   const command = positionals[0] ?? "list";
+  if (command === "dummy") {
+    if (positionals.length !== 1 || Object.keys(values).length) throw new Error("dummy accepts no arguments.");
+    const { runDummyTerminal } = await import("../adapters/dummy/terminal.ts");
+    await runDummyTerminal();
+    return;
+  }
   if (command === "agent-menu") {
     if (positionals.length !== 1 || Object.keys(values).some((key) => key !== "config")) {
       throw new Error("agent-menu accepts only --config PATH.");
