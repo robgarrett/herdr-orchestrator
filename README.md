@@ -193,7 +193,7 @@ the default adapter alone does not implicitly add it to the allowlist.
 
 ### Try the dummy agent
 
-The local dummy echoes input and never calls a model or runs tools. To enable it
+The local dummy echoes input and never calls a model or executes delegated work. To enable it
 in an existing installation, add `"dummy"` to `allowedAdapters` and add
 `"dummy": {}` under `adapters`; keep `"opencode"` as the default. Make the
 same changes to your local development config if using one. Reconnect the MCP
@@ -209,6 +209,11 @@ the session. `/help` lists controls:
   native requests. `/done` finishes the pending turn and `/interrupt` cancels it.
 - `/fail` simulates failure. The simulation commands may also be the first line
   of a delegated worker brief; the coordinator can interrupt pending work.
+- In a Dummy main opened in Herdr, `/spawn <brief>` starts a Dummy worker through
+  the real stdio MCP server. For example, `/spawn /work` starts a working
+  worker; select its child pane and enter `/done` to finish it. `/workers`
+  displays task and viewer state. Up to two workers can occupy fleet slots;
+  additional workers wait in the queue, including while workers are blocked.
 
 An echoed reply or `/done` reports a completed turn to Herdr, which can show
 the theme's done indicator until the terminal is viewed. The adapter itself
@@ -218,9 +223,13 @@ Sessions, history, receipts and events persist in
 `$XDG_STATE_HOME/herdr-orchestrator/dummy.sqlite` (default
 `~/.local/state/herdr-orchestrator/dummy.sqlite`). Herdr, the MCP host and CLI
 must use the same `XDG_STATE_HOME`. The database contains conversation text.
-Dummy accepts model selections but does not use a model, and it cannot act as an
-MCP client or actually perform delegated work. Interactive worker viewers and
-parent verification use the same ownership checks as other integrations.
+Each Dummy main starts its MCP server on demand with isolated persistent fleet
+state under `herdr-orchestrator/dummy-fleets/<session-id>`, so it does not
+activate another fleet's queue. The watcher stops when the main exits; workers
+and their history are not deleted. Worker creation requires a verified Herdr
+parent and uses no Git worktree. Dummy accepts model selections but does not use
+a model or perform delegated work. Interactive worker viewers and parent
+verification use the same ownership checks as other integrations.
 
 [`SessionPolicy`](src/coordinator/session-policy.ts) applies these settings to
 session requests:

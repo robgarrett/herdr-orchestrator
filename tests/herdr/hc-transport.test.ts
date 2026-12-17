@@ -26,7 +26,7 @@ class FakeRunner implements CommandRunner {
 
 test("starts a persistent local terminal with labels and literal argv", async () => {
   const runner = new FakeRunner();
-  runner.responses.push(result(rawTerminal()));
+  runner.responses.push(result({ address: "t1", state: "live", agent: "fixture-agent", turn: 0 }));
   const transport = new HcTerminalTransport(runner);
   const handle = await transport.openTerminal({
     name: "example", directory: "/project with spaces", argv: ["fixture-agent", "--name=$(not a shell)"],
@@ -56,6 +56,12 @@ test("finished launch responses remain inspectable and are not silently retried"
   runner.responses.push(result({ ...rawTerminal(), state: "finished" }));
   await assert.rejects(() => new HcTerminalTransport(runner).openTerminal({ name: "example", directory: "/project", argv: ["fixture-agent"] }), /t1/);
   assert.equal(runner.calls.length, 1);
+});
+
+test("rejects malformed or nonlocal launch identities", async () => {
+  const runner = new FakeRunner();
+  runner.responses.push(result({ address: "remote/t1", state: "live" }));
+  await assert.rejects(() => new HcTerminalTransport(runner).openTerminal({ name: "example", directory: "/project", argv: ["fixture-agent"] }), /launch response/);
 });
 
 test("only not_found is absence; malformed and failed reads stay errors", async () => {

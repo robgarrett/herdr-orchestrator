@@ -117,7 +117,11 @@ export class HcTerminalTransport implements AgentTerminalTransport {
       args.push("--label", `${key}=${value}`);
     }
     args.push("--", ...options.argv);
-    const terminal = parseTerminal(await this.json(args));
+    const terminal = object(await this.json(args));
+    if (typeof terminal.address !== "string" || !/^t[a-z0-9]+$/.test(terminal.address)
+      || (terminal.state !== "live" && terminal.state !== "finished")) {
+      throw new Error("Invalid hc launch response.");
+    }
     if (terminal.state !== "live") {
       throw new Error(`The program did not stay running in ${terminal.address}; inspect it before retrying.`);
     }

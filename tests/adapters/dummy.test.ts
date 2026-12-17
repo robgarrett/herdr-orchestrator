@@ -1,17 +1,19 @@
 import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtemp, realpath, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, readFile, realpath, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { setTimeout as sleep } from "node:timers/promises";
 import test from "node:test";
 import { DummyAdapter } from "../../src/adapters/dummy/index.ts";
+import { DummyFleet } from "../../src/adapters/dummy/fleet.ts";
 import { DummyParentContext, DummyViewer } from "../../src/adapters/dummy/presentation.ts";
 import { FakeViewerTransport, fixtureOwner } from "../helpers/viewer.ts";
 import { createCoordinatorRuntime } from "../../src/coordinator/runtime.ts";
 import type { OpenTerminalOptions } from "../../src/herdr/types.ts";
+import type { Task } from "../../src/coordinator/types.ts";
 
 async function fixture() {
   const directory = await mkdtemp(join(tmpdir(), "herdr-dummy-"));
@@ -94,6 +96,21 @@ test("interactive CLI echoes input and persists it for a separate process", asyn
   assert.deepEqual((await adapter.getMessages(session)).messages.map(message => message.text), ["hello from terminal", "hello from terminal"]);
 });
 
+test("worker commands report missing Herdr identity without breaking the interactive session", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "herdr-dummy-no-parent-"));
+  const run = promisify(execFile);
+  const { stdout, stderr } = await run(process.execPath, ["--input-type=module", "-e", `
+    import { spawn } from "node:child_process";
+    const child = spawn(process.execPath, [${JSON.stringify(resolve("src/cli/coordinator.ts"))}, "dummy"], { stdio: ["pipe", "pipe", "pipe"] });
+    child.stdout.pipe(process.stdout);
+    child.stderr.pipe(process.stderr);
+    child.stdin.end("/spawn /work\\nhello afterwards\\n/q\\n");
+    child.on("exit", code => { process.exitCode = code; });
+  `], { env: { ...process.env, XDG_STATE_HOME: directory, HC_TERMINAL_ID: "" } });
+  assert.match(stderr, /require a local Herdr terminal/);
+  assert.match(stdout, /hello afterwards/);
+});
+
 test("terminal reports completed turns once without changing the adapter's idle state", { timeout: 10000 }, async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "herdr-dummy-done-"));
   const child = spawn(process.execPath, [resolve("src/cli/coordinator.ts"), "dummy"], {
@@ -137,9 +154,103 @@ test("opening existing dummy history does not report an old turn as newly done",
     child.stdout.pipe(process.stdout);
     child.stdin.end("/q\\n");
     child.on("exit", code => { process.exitCode = code; });
-  `], { env: { ...process.env, XDG_STATE_HOME: directory } });
+  `], { env: { ...process.env, XDG_STATE_HOME: join(directory, "different-state-home") } });
   assert.match(stdout, /earlier/);
   assert.doesNotMatch(stdout, /\x1b\]7501;state=done:/);
+});
+
+test("Dummy fleet uses stdio MCP, verified parent ownership, isolated state, and nested workers", { timeout: 30000 }, async () => {
+  const directory = await mkdtemp(join(tmpdir(), "herdr-dummy-mcp-"));
+  const previous = { xdg: process.env.XDG_STATE_HOME, path: process.env.PATH, terminal: process.env.HC_TERMINAL_ID };
+  process.env.XDG_STATE_HOME = directory;
+  process.env.PATH = `${directory}:${previous.path ?? ""}`;
+  process.env.HC_TERMINAL_ID = "tmain";
+  const adapter = new DummyAdapter();
+  const main = await adapter.createSession({ directory });
+  const status = { state: "idle", app: "dummy", title: "Dummy" };
+  const argv = [process.execPath, resolve("bin/herdr-orchestrator.js"), "dummy"];
+  const terminals = join(directory, "terminals.json");
+  await writeFile(terminals, JSON.stringify([{
+    address: "tmain", state: "live", argv, foreground: { pid: process.pid, argv }, created_ms: 1,
+    labels: { "herdr.space": "test-space" }, status, records: { [main.sessionId]: status },
+  }]));
+  const hc = join(directory, "hc");
+  await writeFile(hc, `#!${process.execPath}
+import { readFileSync, writeFileSync } from "node:fs";
+const path = ${JSON.stringify(terminals)};
+const terminals = JSON.parse(readFileSync(path, "utf8"));
+const args = process.argv.slice(2);
+if (args[0] === "get") {
+  const terminal = terminals.find(item => item.address === args.at(-1));
+  if (!terminal) process.exit(3);
+  console.log(JSON.stringify(terminal));
+} else if (args[0] === "ls") {
+  console.log(JSON.stringify({ terminals }));
+} else if (args[0] === "run") {
+  const labels = {};
+  for (let i = 0; i < args.indexOf("--"); i++) if (args[i] === "--label") {
+    const label = args[++i], split = label.indexOf("=");
+    labels[label.slice(0, split)] = label.slice(split + 1);
+  }
+  const argv = args.slice(args.indexOf("--") + 1);
+  const session = argv.find(item => item.startsWith("--session=")).slice("--session=".length);
+  const status = { state: "idle", app: "dummy", title: "Worker" };
+  const terminal = { address: "tworker" + terminals.length, state: "live", argv, foreground: { pid: 4321, argv },
+    parent: args[args.indexOf("--parent") + 1], labels, status, records: { [session]: status }, created_ms: 2 };
+  terminals.push(terminal);
+  writeFileSync(path, JSON.stringify(terminals));
+  console.log(JSON.stringify(terminal));
+} else process.exit(2);
+`);
+  await chmod(hc, 0o700);
+  const otherConfig = join(directory, "other-config.json");
+  await writeFile(otherConfig, JSON.stringify({ defaultAdapter: "dummy", allowedAdapters: ["dummy"] }));
+  const other = await createCoordinatorRuntime({ configPath: otherConfig, statePath: join(directory, "other.sqlite") });
+  const unrelated = await other.engine.submit({ directory, title: "Unrelated", brief: "/work" });
+  const fleet = new DummyFleet(main);
+  try {
+    const parent = JSON.parse(await readFile(terminals, "utf8")) as { foreground: { pid: number } }[];
+    parent[0]!.foreground.pid = process.pid + 1;
+    await writeFile(terminals, JSON.stringify(parent));
+    await assert.rejects(() => new DummyFleet(main).start(), /foreground process/);
+    parent[0]!.foreground.pid = process.pid;
+    await writeFile(terminals, JSON.stringify(parent));
+    await fleet.start();
+    const submit = async () => await fleet.call("coordinator_submit", {
+      directory, title: "Worker", brief: "/work", adapterId: "dummy", coordinatorSessionId: main.sessionId, worktree: false,
+    }) as Task;
+    const first = await submit();
+    await fleet.call("coordinator_tick");
+    const opened = await fleet.call("coordinator_get", { taskId: first.id }) as Task;
+    assert.equal(opened.viewer?.phase, "open");
+    assert.equal(opened.viewer?.plan.terminal.parentAddress, "tmain");
+    assert.equal(opened.viewer?.plan.terminal.spaceId, "test-space");
+    assert.equal(opened.owner?.session.sessionId, main.sessionId);
+    assert.equal(opened.worktree, undefined);
+    assert.ok(opened.session);
+    assert.equal((await adapter.getStatus(opened.session)).state, "working");
+    const second = await submit();
+    await fleet.call("coordinator_tick");
+    const third = await submit();
+    await fleet.call("coordinator_tick");
+    assert.equal((await fleet.call("coordinator_get", { taskId: third.id }) as Task).status, "queued");
+    await adapter.complete(opened.session);
+    await fleet.call("coordinator_fleet_tick");
+    assert.equal((await fleet.call("coordinator_get", { taskId: first.id }) as Task).status, "review");
+    assert.ok((await fleet.call("coordinator_get", { taskId: third.id }) as Task).session);
+    assert.ok((await fleet.call("coordinator_get", { taskId: second.id }) as Task).session);
+    assert.equal((await other.engine.getTask(unrelated.id))?.status, "queued");
+    assert.equal((await other.engine.getTask(unrelated.id))?.session, undefined);
+    const snapshots = JSON.parse(await readFile(terminals, "utf8")) as { parent?: string; labels: Record<string, string> }[];
+    assert.equal(snapshots.filter(item => item.parent === "tmain").length, 3);
+    assert.ok(snapshots.slice(1).every(item => item.labels["herdr.space"] === "test-space"));
+  } finally {
+    await fleet.close();
+    other.store.close();
+    if (previous.xdg === undefined) delete process.env.XDG_STATE_HOME; else process.env.XDG_STATE_HOME = previous.xdg;
+    if (previous.path === undefined) delete process.env.PATH; else process.env.PATH = previous.path;
+    if (previous.terminal === undefined) delete process.env.HC_TERMINAL_ID; else process.env.HC_TERMINAL_ID = previous.terminal;
+  }
 });
 
 test("viewer checks ownership and rejects tampering before launching", async () => {
@@ -150,6 +261,7 @@ test("viewer checks ownership and rejects tampering before launching", async () 
     const adapter = new DummyAdapter();
     const session = await adapter.createSession({ directory });
     class ReadyTransport extends FakeViewerTransport {
+      missingForeground = true;
       override async openTerminal(options: OpenTerminalOptions) {
         const handle = await super.openTerminal(options);
         const terminal = this.terminals.at(-1)!;
@@ -158,6 +270,15 @@ test("viewer checks ownership and rejects tampering before launching", async () 
           ...terminal, status, records: { [session.sessionId]: status },
         };
         return handle;
+      }
+      override async getTerminal(address: string) {
+        const terminal = await super.getTerminal(address);
+        if (terminal && this.missingForeground) {
+          this.missingForeground = false;
+          const { foreground: _foreground, ...withoutForeground } = terminal;
+          return withoutForeground;
+        }
+        return terminal;
       }
     }
     const transport = new ReadyTransport();

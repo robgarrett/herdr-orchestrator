@@ -5,7 +5,7 @@ import type { AgentSession } from "../types.ts";
 import type { CoordinatorOwner, HerdrParentBinding } from "../../coordinator/ownership.ts";
 import { parentFingerprint, ViewerParentUnavailableError } from "../../herdr/parent-context.ts";
 import type { ParentContextResolver } from "../../herdr/parent-context.ts";
-import type { AgentTerminalTransport, TerminalHandle } from "../../herdr/types.ts";
+import type { AgentTerminalTransport, TerminalHandle, TerminalSnapshot } from "../../herdr/types.ts";
 import type { SessionViewer, ViewerLocation, ViewerPlan } from "../../herdr/viewer-types.ts";
 
 const cli = fileURLToPath(new URL(import.meta.url.endsWith(".js") ? "./terminal-cli.js" : "./terminal-cli.ts", import.meta.url));
@@ -99,9 +99,8 @@ export class DummyViewer implements SessionViewer {
     for (let attempt = 0; attempt < 50; attempt++) {
       const terminal = await this.transport.getTerminal(handle.address);
       if (!terminal || terminal.state !== "live") throw new Error("Dummy viewer exited before readiness.");
-      if (terminal.status?.app === "dummy" && terminal.records?.[plan.session.sessionId]?.app === "dummy") {
-        const found = await this.find(plan, handle);
-        if (found) return found;
+      if (terminal.foreground && terminal.status?.app === "dummy" && terminal.records?.[plan.session.sessionId]?.app === "dummy") {
+        return this.verifyTerminal(plan, terminal, handle);
       }
       await new Promise(resolve => setTimeout(resolve, 100));
     }
@@ -114,6 +113,9 @@ export class DummyViewer implements SessionViewer {
     if (matches.length > 1) throw new Error("Multiple terminals claim this viewer.");
     const terminal = matches[0];
     if (!terminal) return undefined;
+    return this.verifyTerminal(plan, terminal, handle);
+  }
+  private verifyTerminal(plan: ViewerPlan, terminal: TerminalSnapshot, handle?: TerminalHandle): TerminalHandle {
     if (JSON.stringify(terminal.argv) !== JSON.stringify(plan.terminal.argv)
       || JSON.stringify(terminal.foreground?.argv) !== JSON.stringify(plan.terminal.argv)
       || terminal.status?.app !== "dummy" || terminal.records?.[plan.session.sessionId]?.app !== "dummy"
